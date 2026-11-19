@@ -1,0 +1,69 @@
+server:
+  port: 8080
+  address: 0.0.0.0
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+  tomcat:
+    uri-encoding: UTF-8
+
+spring:
+  application:
+    name: SpringbootLibrary2026
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/librarydb?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    username: root
+    password: "123456"
+    hikari:
+      maximum-pool-size: 15
+      minimum-idle: 3
+      connection-timeout: 30000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+      # 数据库表名、列名是驼峰形式（bookId、createTime），必须使用标准命名策略，不能转下划线
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: Asia/Shanghai
+    show-sql: false
+
+  # 新功能所需的表（attachment / reservation / notification / operationlog / user_token）
+  # 采用 CREATE TABLE IF NOT EXISTS，可重复执行，不会改动老师提供的原始表
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      continue-on-error: false
+
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 50MB
+
+  jackson:
+    time-zone: Asia/Shanghai
+    default-property-inclusion: always
+
+# 图书封面 / 相关图片上传目录（相对启动目录，也可用环境变量 LIBRARY_UPLOAD_DIR 覆盖）
+library:
+  upload-dir: ${LIBRARY_UPLOAD_DIR:uploads}
+  max-image-size: 5242880
+  allowed-image-types: jpg,jpeg,png,gif,webp,bmp
+  token-expire-hours: 24
+
+logging:
+  level:
+    root: INFO
+    com.example.library: INFO
+    org.hibernate.SQL: WARN
+  file:
+    name: logs/library.log

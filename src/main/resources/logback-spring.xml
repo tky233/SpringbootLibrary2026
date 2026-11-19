@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!-- Spring Boot 默认控制台 + 文件输出格式 -->
+    <include resource="org/springframework/boot/logging/logback/base.xml"/>
+
+    <logger name="com.example.library" level="INFO"/>
+    <logger name="com.example.library.aspect" level="INFO"/>
+</configuration>
