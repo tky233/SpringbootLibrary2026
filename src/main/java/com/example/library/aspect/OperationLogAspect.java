@@ -3,6 +3,7 @@ package com.example.library.aspect;
 import com.example.library.annotation.OpLog;
 import com.example.library.common.UserContext;
 import com.example.library.dto.LoginRequest;
+import com.example.library.dto.RegisterRequest;
 import com.example.library.entity.OperationLog;
 import com.example.library.entity.User;
 import com.example.library.service.OperationLogService;
@@ -76,13 +77,23 @@ public class OperationLogAspect {
                     + "." + joinPoint.getSignature().getName());
             entity.setUserId(user == null ? null : user.getId());
             if (user == null) {
-                // 登录接口在拦截器之前执行，这里从请求参数中补充登录名（密码已脱敏）
+                // 登录 / 注册接口在拦截器之前执行，这里从请求参数中补充操作人信息（密码已脱敏）
                 LoginRequest loginRequest = findLoginRequest(joinPoint.getArgs());
-                entity.setUsername(loginRequest == null ? "未登录" : loginRequest.getName());
+                RegisterRequest registerRequest = findRegisterRequest(joinPoint.getArgs());
+                if (loginRequest != null) {
+                    entity.setUsername(loginRequest.getName());
+                } else if (registerRequest != null) {
+                    entity.setUsername(registerRequest.getName());
+                    entity.setRole(registerRequest.getRole());
+                } else {
+                    entity.setUsername("未登录");
+                }
             } else {
                 entity.setUsername(user.getName());
             }
-            entity.setRole(user == null ? null : user.getRole());
+            if (user != null) {
+                entity.setRole(user.getRole());
+            }
             entity.setParams(describeArgs(joinPoint.getArgs()));
             entity.setResult(throwable == null ? "成功" : "失败");
             entity.setErrorMsg(throwable == null ? null : truncate(throwable.getMessage(), MAX_ERROR_LENGTH));
@@ -98,6 +109,15 @@ public class OperationLogAspect {
     private LoginRequest findLoginRequest(Object[] args) {
         for (Object arg : args) {
             if (arg instanceof LoginRequest request) {
+                return request;
+            }
+        }
+        return null;
+    }
+
+    private RegisterRequest findRegisterRequest(Object[] args) {
+        for (Object arg : args) {
+            if (arg instanceof RegisterRequest request) {
                 return request;
             }
         }
