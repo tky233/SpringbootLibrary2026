@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>操作日志 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="logsApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>操作日志</h1>
+            <p class="sub">由 AOP 切面自动记录：每种操作的模块、操作人、参数（已脱敏）、结果、IP 与耗时</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+        </div>
+    </div>
+
+    <div class="filter-card">
+        <div class="filter-grid">
+            <div class="field">
+                <label>模块</label>
+                <select class="input" v-model="query.module">
+                    <option value="">全部模块</option>
+                    <option value="用户">用户</option>
+                    <option value="图书">图书</option>
+                    <option value="借阅">借阅</option>
+                    <option value="预约">预约</option>
+                    <option value="推荐">推荐</option>
+                    <option value="统计">统计</option>
+                    <option value="系统">系统</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>操作名称</label>
+                <input class="input" v-model.trim="query.operation" placeholder="模糊匹配操作名称">
+            </div>
+            <div class="field">
+                <label>操作人</label>
+                <input class="input" v-model.trim="query.username" placeholder="模糊匹配姓名">
+            </div>
+            <div class="field">
+                <label>结果</label>
+                <select class="input" v-model="query.result">
+                    <option value="">全部结果</option>
+                    <option value="成功">成功</option>
+                    <option value="失败">失败</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>开始日期</label>
+                <input class="input" type="date" v-model="query.startDate">
+            </div>
+            <div class="field">
+                <label>结束日期</label>
+                <input class="input" type="date" v-model="query.endDate">
+            </div>
+        </div>
+        <div class="filter-actions">
+            <button class="btn btn-primary" @click="search(1)">查 询</button>
+            <button class="btn" @click="resetQuery">重 置</button>
+            <span class="spacer"></span>
+            <span class="filter-summary">共 {{ total }} 条日志，按时间倒序</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            日志列表
+            <span class="hint">日志保存失败不会影响正常业务</span>
+        </div>
+        <div v-if="loading" class="loading">加载中...</div>
+        <div v-else-if="rows.length === 0" class="empty">
+            <span class="icon">🧷</span>暂无操作日志
+        </div>
+        <div v-else class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>时间</th>
+                    <th>模块</th>
+                    <th>操作</th>
+                    <th>操作人</th>
+                    <th>角色</th>
+                    <th>方法</th>
+                    <th>耗时</th>
+                    <th>结果</th>
+                    <th>IP</th>
+                    <th style="width:70px">详情</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="log in rows" :key="log.id">
+                    <td class="nowrap">{{ fmt(log.createTime) }}</td>
+                    <td><span class="badge badge-blue">{{ log.module }}</span></td>
+                    <td>{{ log.operation }}</td>
+                    <td>{{ log.username }}</td>
+                    <td><span class="badge" :class="roleBadge(log.role)">{{ log.role || '—' }}</span></td>
+                    <td class="mono">{{ log.method }}</td>
+                    <td>{{ log.costMs }} ms</td>
+                    <td><span class="badge" :class="statusBadge(log.result)">{{ log.result }}</span></td>
+                    <td class="mono">{{ log.ip }}</td>
+                    <td><button class="btn-link" @click="openDetail(log)">查看</button></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+               @change="onPageChange"></pager>
+    </div>
+
+    <div class="modal-mask" v-if="detailVisible" @click.self="detailVisible = false">
+        <div class="modal wide">
+            <div class="modal-head">
+                <h3>操作日志详情</h3>
+                <button class="close" @click="detailVisible = false">✕</button>
+            </div>
+            <div class="modal-body" v-if="detail">
+                <div class="detail-grid">
+                    <div class="k">日志 id</div>
+                    <div class="v mono">{{ detail.id }}</div>
+                    <div class="k">时间</div>
+                    <div class="v">{{ fmt(detail.createTime) }}</div>
+                    <div class="k">模块 / 操作</div>
+                    <div class="v">{{ detail.module }} / {{ detail.operation }}</div>
+                    <div class="k">操作人</div>
+                    <div class="v">{{ detail.username }}（{{ detail.role || '未登录' }}）</div>
+                    <div class="k">目标方法</div>
+                    <div class="v mono">{{ detail.method }}</div>
+                    <div class="k">结果 / 耗时</div>
+                    <div class="v">
+                        <span class="badge" :class="statusBadge(detail.result)">{{ detail.result }}</span>
+                        {{ detail.costMs }} ms
+                    </div>
+                    <div class="k">IP</div>
+                    <div class="v mono">{{ detail.ip }}</div>
+                </div>
+                <div class="section-title">请求参数（password / captcha 已脱敏）</div>
+                <pre class="mono" style="background:#f8fafd;border:1px solid #e6ebf2;border-radius:10px;padding:12px;white-space:pre-wrap;word-break:break-all;max-height:280px;overflow:auto">{{ detail.params || '—' }}</pre>
+                <div class="section-title" v-if="detail.errorMsg">失败原因</div>
+                <div class="alert alert-error" v-if="detail.errorMsg">{{ detail.errorMsg }}</div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="detailVisible = false">关 闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {reactive, ref, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const query = reactive({
+                module: '', operation: '', username: '', result: '', startDate: '', endDate: ''
+            });
+            const rows = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const loading = ref(false);
+            const detailVisible = ref(false);
+            const detail = ref(null);
+
+            function search(page) {
+                pageNum.value = page || 1;
+                loading.value = true;
+                getApi('logs/page', {
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value,
+                    module: query.module,
+                    operation: query.operation,
+                    username: query.username,
+                    result: query.result,
+                    startDate: query.startDate,
+                    endDate: query.endDate
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function resetQuery() {
+                Object.assign(query, {module: '', operation: '', username: '', result: '', startDate: '', endDate: ''});
+                search(1);
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                search(page);
+            }
+
+            function openDetail(log) {
+                detail.value = log;
+                detailVisible.value = true;
+            }
+
+            onMounted(function () {
+                initPage({active: 'logs', permission: 'log:query'}).then(function () {
+                    search(1);
+                }).catch(function () {
+                });
+            });
+
+            return {
+                query, rows, total, pageNum, pageSize, pages, loading, detailVisible, detail,
+                search, resetQuery, onPageChange, openDetail,
+                fmt, roleBadge, statusBadge
+            };
+        }
+    }).mount('#logsApp');
+</script>
+</body>
+</html>

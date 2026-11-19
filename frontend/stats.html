@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>借阅数据统计 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="statsApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>借阅数据统计</h1>
+            <p class="sub">按图书类型、按用户专业统计借阅次数；没有借阅记录的类型也显示（次数为 0）</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+        </div>
+    </div>
+
+    <div class="stat-grid" v-if="dashboard">
+        <div class="stat-card">
+            <div class="label">馆藏图书（正常）</div>
+            <div class="value blue">{{ dashboard.books }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">可借副本</div>
+            <div class="value green">{{ dashboard.availableStock }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">读者总数</div>
+            <div class="value">{{ dashboard.users }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">借阅记录</div>
+            <div class="value">{{ dashboard.loans }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">未归还</div>
+            <div class="value orange">{{ dashboard.unreturned }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">已超期</div>
+            <div class="value red">{{ dashboard.overdue }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">等待中的预约</div>
+            <div class="value">{{ dashboard.waitingReservations }}</div>
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:18px">
+        <div class="card">
+            <div class="card-title">
+                按图书类型统计
+                <span class="hint">单位：借阅次数</span>
+            </div>
+            <div v-if="loadingType" class="loading">加载中...</div>
+            <div v-else-if="byType.length === 0" class="empty">暂无数据</div>
+            <div v-else class="bar-list">
+                <div class="bar-item" v-for="item in byType" :key="item.name">
+                    <div class="name" :title="item.name">{{ item.name }}</div>
+                    <div class="bar-track">
+                        <div class="bar-fill" :style="{width: percentOf(item.count, maxType) + '%'}"></div>
+                    </div>
+                    <div class="count"><b>{{ item.count }}</b> 次</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                按用户专业统计
+                <span class="hint">单位：借阅次数</span>
+            </div>
+            <div v-if="loadingMajor" class="loading">加载中...</div>
+            <div v-else-if="byMajor.length === 0" class="empty">暂无数据</div>
+            <div v-else class="bar-list">
+                <div class="bar-item" v-for="item in byMajor" :key="item.name">
+                    <div class="name" :title="item.name">{{ item.name }}</div>
+                    <div class="bar-track">
+                        <div class="bar-fill" :style="{width: percentOf(item.count, maxMajor) + '%'}"></div>
+                    </div>
+                    <div class="count"><b>{{ item.count }}</b> 次</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+        <div class="card-title">统计说明</div>
+        <div class="detail-grid">
+            <div class="k">数据来源</div>
+            <div class="v">loan 表与 book / user 表关联统计，全部由 Spring Data JPA 查询完成</div>
+            <div class="k">统计口径</div>
+            <div class="v">按图书类型统计该类型下所有图书的历史借阅次数；按专业统计该专业读者的借阅次数</div>
+            <div class="k">零值展示</div>
+            <div class="v">没有任何借阅记录的类型 / 专业也会显示，次数为 0</div>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {ref, computed, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const dashboard = ref(null);
+            const byType = ref([]);
+            const byMajor = ref([]);
+            const loadingType = ref(false);
+            const loadingMajor = ref(false);
+
+            const maxType = computed(function () {
+                return Math.max(1, ...byType.value.map(function (item) {
+                    return item.count;
+                }));
+            });
+            const maxMajor = computed(function () {
+                return Math.max(1, ...byMajor.value.map(function (item) {
+                    return item.count;
+                }));
+            });
+
+            function percentOf(count, max) {
+                return Math.max(2, Math.round(count / max * 100));
+            }
+
+            function loadDashboard() {
+                getApi('stats/dashboard').then(function (res) {
+                    dashboard.value = res.data;
+                });
+            }
+
+            function loadType() {
+                loadingType.value = true;
+                getApi('loans/stats/type').then(function (res) {
+                    byType.value = res.data;
+                }).finally(function () {
+                    loadingType.value = false;
+                });
+            }
+
+            function loadMajor() {
+                loadingMajor.value = true;
+                getApi('loans/stats/major').then(function (res) {
+                    byMajor.value = res.data;
+                }).finally(function () {
+                    loadingMajor.value = false;
+                });
+            }
+
+            onMounted(function () {
+                initPage({active: 'stats', permission: 'stats'}).then(function () {
+                    loadDashboard();
+                    loadType();
+                    loadMajor();
+                }).catch(function () {
+                });
+            });
+
+            return {
+                dashboard, byType, byMajor, loadingType, loadingMajor,
+                maxType, maxMajor, percentOf
+            };
+        }
+    }).mount('#statsApp');
+</script>
+</body>
+</html>

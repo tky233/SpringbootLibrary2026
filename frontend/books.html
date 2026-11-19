@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图书管理 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="booksApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>图书管理</h1>
+            <p class="sub">服务端分页 + 多条件查询；添加/编辑图书可上传封面与一组相关图片，查看图书时可浏览图片</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+            <button class="btn btn-primary" v-if="has('book:add')" @click="openAdd">＋ 添加书籍</button>
+        </div>
+    </div>
+
+    <div class="filter-card">
+        <div class="filter-grid">
+            <div class="field" style="grid-column: span 2">
+                <label>关键字（书名 / 作者 / 类型 / 出版社）</label>
+                <input class="input" v-model.trim="query.keyword" @keyup.enter="search(1)"
+                       placeholder="留空查询全部图书">
+            </div>
+            <div class="field">
+                <label>图书类型</label>
+                <select class="input" v-model="query.type">
+                    <option value="">全部类型</option>
+                    <option v-for="type in types" :key="type" :value="type">{{ type }}</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>状态</label>
+                <select class="input" v-model="query.status">
+                    <option value="">全部状态</option>
+                    <option value="正常">正常</option>
+                    <option value="已废弃">已废弃</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>库存</label>
+                <label class="row" style="gap:6px;font-size:13px;color:#64748b;height:40px">
+                    <input type="checkbox" v-model="query.availableOnly"> 只看有可借副本
+                </label>
+            </div>
+        </div>
+        <div class="filter-actions">
+            <button class="btn btn-primary" @click="search(1)">查 询</button>
+            <button class="btn" @click="resetQuery">重 置</button>
+            <span class="spacer"></span>
+            <span class="filter-summary">共 {{ total }} 条，按创建时间倒序</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            图书列表
+            <span class="hint">封面、相关图片、库存与副本状态一目了然</span>
+        </div>
+        <div v-if="loading" class="loading">加载中...</div>
+        <div v-else-if="rows.length === 0" class="empty">
+            <span class="icon">📚</span>没有符合条件的图书
+        </div>
+        <div v-else class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>图书</th>
+                    <th>类型</th>
+                    <th>出版社</th>
+                    <th>期限</th>
+                    <th>价格</th>
+                    <th>库存</th>
+                    <th>已借出</th>
+                    <th>状态</th>
+                    <th style="width:190px">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="book in rows" :key="book.id">
+                    <td>
+                        <div class="book-cell">
+                            <img v-if="book.coverUrl" class="thumb" :src="imageUrl(book.coverUrl)"
+                                 :alt="book.title" @click="openLightbox(book.coverUrl)" style="cursor:zoom-in">
+                            <div v-else class="thumb placeholder">📕</div>
+                            <div>
+                                <div class="title">{{ book.title }}</div>
+                                <div class="sub">
+                                    {{ book.author }}
+                                    <span v-if="book.imageCount > 0" class="badge badge-cyan"
+                                          style="margin-left:6px">图片 {{ book.imageCount }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                    <td><span class="badge badge-blue">{{ book.type }}</span></td>
+                    <td>{{ book.publisher }}</td>
+                    <td>{{ book.days }} 天</td>
+                    <td>¥{{ money(book.price) }}</td>
+                    <td><b>{{ book.stock }}</b> / {{ book.copyCount }}</td>
+                    <td>{{ book.borrowedCount }}</td>
+                    <td><span class="badge" :class="statusBadge(book.status)">{{ book.status }}</span></td>
+                    <td class="actions">
+                        <button class="btn-link" @click="openDetail(book.id)">详情</button>
+                        <button class="btn-link" v-if="has('book:edit') && book.status === '正常'"
+                                @click="openEdit(book)">编辑</button>
+                        <button class="btn-link" v-if="has('book:copy')" @click="openCopies(book)">副本</button>
+                        <button class="btn-link" style="color:#dc2626"
+                                v-if="has('book:scrap') && book.status === '正常'"
+                                @click="scrap(book)">废弃</button>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+               @change="onPageChange"></pager>
+    </div>
+
+    <!-- ============ 添加图书 ============ -->
+    <div class="modal-mask" v-if="addVisible" @click.self="closeAdd">
+        <div class="modal wide">
+            <div class="modal-head">
+                <h3>添加书籍</h3>
+                <button class="close" @click="closeAdd">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    添加成功后新图书显示在列表第一行，并按库存值自动创建对应数量的副本；
+                    可为图书上传 1 张封面和多张相关图片。
+                </div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label>书名<span class="req">*</span></label>
+                        <input class="input" v-model.trim="addForm.title" maxlength="30">
+                    </div>
+                    <div class="field">
+                        <label>作者<span class="req">*</span></label>
+                        <input class="input" v-model.trim="addForm.author" maxlength="30">
+                    </div>
+                    <div class="field">
+                        <label>类型<span class="req">*</span></label>
+                        <input class="input" v-model.trim="addForm.type" list="typeList" maxlength="10"
+                               placeholder="如 计算机">
+                    </div>
+                    <div class="field">
+                        <label>出版社<span class="req">*</span></label>
+                        <input class="input" v-model.trim="addForm.publisher" maxlength="20">
+                    </div>
+                    <div class="field">
+                        <label>还书期限（天）<span class="req">*</span></label>
+                        <input class="input" type="number" min="1" v-model.number="addForm.days">
+                    </div>
+                    <div class="field">
+                        <label>价格（元）<span class="req">*</span></label>
+                        <input class="input" type="number" min="0" step="0.01" v-model.number="addForm.price">
+                    </div>
+                    <div class="field">
+                        <label>库存（自动生成副本）<span class="req">*</span></label>
+                        <input class="input" type="number" min="1" v-model.number="addForm.stock">
+                    </div>
+                    <div class="field">
+                        <label>图书简介</label>
+                        <input class="input" v-model.trim="addForm.introduction" maxlength="200">
+                    </div>
+                </div>
+
+                <div class="section-title">图书封面</div>
+                <label class="upload-box">
+                    <div class="icon">🖼️</div>
+                    <div>点击选择封面图片</div>
+                    <div class="hint">支持 jpg / png / gif / webp，单张不超过 5MB</div>
+                    <input type="file" accept="image/*" @change="onAddCover">
+                </label>
+                <div class="upload-preview" v-if="addCoverPreview">
+                    <div class="item">
+                        <img :src="addCoverPreview" alt="封面预览">
+                        <button class="del" type="button" @click="clearAddCover">✕</button>
+                    </div>
+                </div>
+
+                <div class="section-title">相关图片（可多选）</div>
+                <label class="upload-box">
+                    <div class="icon">🖼️</div>
+                    <div>点击选择相关图片</div>
+                    <div class="hint">可为每本图书上传一组图片，查看图书时可浏览</div>
+                    <input type="file" accept="image/*" multiple @change="onAddImages">
+                </label>
+                <div class="upload-preview">
+                    <div class="item" v-for="(item, index) in addImagePreviews" :key="index">
+                        <img :src="item.url" alt="图片预览">
+                        <button class="del" type="button" @click="removeAddImage(index)">✕</button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="closeAdd">取 消</button>
+                <button class="btn btn-primary" @click="submitAdd" :disabled="submitting">
+                    {{ submitting ? '提交中...' : '确认添加' }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 编辑图书 ============ -->
+    <div class="modal-mask" v-if="editVisible" @click.self="closeEdit">
+        <div class="modal wide">
+            <div class="modal-head">
+                <h3>编辑图书 —— 《{{ editForm.title }}》</h3>
+                <button class="close" @click="closeEdit">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    可修改书名、作者、类型、出版社、还书期限、价格、简介；库存与副本请在「副本」中调整。
+                    可替换封面、追加或删除相关图片。
+                </div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label>书名<span class="req">*</span></label>
+                        <input class="input" v-model.trim="editForm.title" maxlength="30">
+                    </div>
+                    <div class="field">
+                        <label>作者<span class="req">*</span></label>
+                        <input class="input" v-model.trim="editForm.author" maxlength="30">
+                    </div>
+                    <div class="field">
+                        <label>类型<span class="req">*</span></label>
+                        <input class="input" v-model.trim="editForm.type" list="typeList" maxlength="10">
+                    </div>
+                    <div class="field">
+                        <label>出版社<span class="req">*</span></label>
+                        <input class="input" v-model.trim="editForm.publisher" maxlength="20">
+                    </div>
+                    <div class="field">
+                        <label>还书期限（天）<span class="req">*</span></label>
+                        <input class="input" type="number" min="1" v-model.number="editForm.days">
+                    </div>
+                    <div class="field">
+                        <label>价格（元）<span class="req">*</span></label>
+                        <input class="input" type="number" min="0" step="0.01" v-model.number="editForm.price">
+                    </div>
+                    <div class="field">
+                        <label>库存（不可在此修改）</label>
+                        <input class="input" :value="editForm.stock" disabled>
+                    </div>
+                    <div class="field">
+                        <label>状态（不可修改）</label>
+                        <input class="input" :value="editForm.status" disabled>
+                    </div>
+                    <div class="field full">
+                        <label>图书简介</label>
+                        <textarea class="input" v-model.trim="editForm.introduction" maxlength="200"></textarea>
+                    </div>
+                </div>
+
+                <div class="section-title">当前封面</div>
+                <div class="upload-row">
+                    <div style="width:120px;height:160px;border-radius:10px;overflow:hidden;border:1px solid #e6ebf2;background:#f5f8fd">
+                        <img v-if="editForm.coverUrl" :src="imageUrl(editForm.coverUrl)" alt="封面"
+                             style="width:100%;height:100%;object-fit:cover;cursor:zoom-in"
+                             @click="openLightbox(editForm.coverUrl)">
+                        <div v-else class="thumb placeholder" style="width:100%;height:100%;border:none">📕</div>
+                    </div>
+                    <div style="flex:1;min-width:200px">
+                        <label class="upload-box">
+                            <div class="icon">🔁</div>
+                            <div>选择新的封面替换</div>
+                            <div class="hint">不上传则保留原封面</div>
+                            <input type="file" accept="image/*" @change="onEditCover">
+                        </label>
+                        <div class="upload-preview" v-if="editCoverPreview">
+                            <div class="item">
+                                <img :src="editCoverPreview" alt="新封面预览">
+                                <button class="del" type="button" @click="clearEditCover">✕</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-title">
+                    相关图片
+                    <span class="hint">点击图片右上角可删除</span>
+                </div>
+                <div v-if="editForm.images.length === 0" class="gallery-empty">暂无相关图片，可在下方添加</div>
+                <div v-else class="gallery">
+                    <div class="gallery-item" v-for="img in editForm.images" :key="img.id">
+                        <img :src="imageUrl(img.url)" alt="相关图片" @click="openLightbox(img.url)">
+                        <button class="del" type="button" title="删除图片" @click.stop="deleteExistingImage(img)">✕</button>
+                    </div>
+                </div>
+                <label class="upload-box" style="margin-top:12px">
+                    <div class="icon">➕</div>
+                    <div>添加相关图片（可多选）</div>
+                    <input type="file" accept="image/*" multiple @change="onEditImages">
+                </label>
+                <div class="upload-preview">
+                    <div class="item" v-for="(item, index) in editImagePreviews" :key="index">
+                        <img :src="item.url" alt="新图片预览">
+                        <button class="del" type="button" @click="removeEditImage(index)">✕</button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="closeEdit">取 消</button>
+                <button class="btn btn-primary" @click="submitEdit" :disabled="submitting">
+                    {{ submitting ? '保存中...' : '保存修改' }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 图书详情 ============ -->
+    <div class="modal-mask" v-if="detailVisible" @click.self="detailVisible = false">
+        <div class="modal wide">
+            <div class="modal-head">
+                <h3>图书详情</h3>
+                <button class="close" @click="detailVisible = false">✕</button>
+            </div>
+            <div class="modal-body" v-if="detail">
+                <div class="detail-top">
+                    <img v-if="detail.coverUrl" class="detail-cover" :src="imageUrl(detail.coverUrl)" alt="封面"
+                         @click="openLightbox(detail.coverUrl)" style="cursor:zoom-in">
+                    <div v-else class="detail-cover placeholder">📕</div>
+                    <div class="info">
+                        <h3 style="margin:0 0 6px;font-size:19px">{{ detail.title }}</h3>
+                        <div class="row" style="margin-bottom:12px">
+                            <span class="badge" :class="statusBadge(detail.status)">{{ detail.status }}</span>
+                            <span class="badge badge-blue">{{ detail.type }}</span>
+                            <span class="badge badge-green" v-if="detail.stock > 0">可借 {{ detail.stock }} 本</span>
+                            <span class="badge badge-orange" v-else>暂无可借副本</span>
+                        </div>
+                        <div class="detail-grid">
+                            <div class="k">作者</div>
+                            <div class="v">{{ detail.author }}</div>
+                            <div class="k">出版社</div>
+                            <div class="v">{{ detail.publisher }}</div>
+                            <div class="k">价格</div>
+                            <div class="v">¥{{ money(detail.price) }}</div>
+                            <div class="k">还书期限</div>
+                            <div class="v">{{ detail.days }} 天</div>
+                            <div class="k">副本</div>
+                            <div class="v">共 {{ detail.copyCount }} 本，已借出 {{ detail.borrowedCount }} 本</div>
+                            <div class="k">预约</div>
+                            <div class="v">{{ detail.reservedCount }} 人正在等待</div>
+                            <div class="k">创建时间</div>
+                            <div class="v">{{ fmt(detail.createTime) }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-title">图书简介</div>
+                <p style="margin:0;line-height:1.7;color:#475569">{{ detail.introduction || '暂无简介' }}</p>
+
+                <div class="section-title">相关图片（{{ detail.images.length }} 张）</div>
+                <div v-if="detail.images.length === 0" class="gallery-empty">该图书暂无相关图片</div>
+                <div v-else class="gallery">
+                    <div class="gallery-item" v-for="img in detail.images" :key="img.id">
+                        <img :src="imageUrl(img.url)" :alt="img.fileName" @click="openLightbox(img.url)">
+                    </div>
+                </div>
+
+                <div class="section-title">副本列表（{{ detail.copies.length }} 本）</div>
+                <div class="table-wrap">
+                    <table class="table" style="min-width:520px">
+                        <thead>
+                        <tr>
+                            <th>序号</th>
+                            <th>副本 ID</th>
+                            <th>状态</th>
+                            <th>历史借阅次数</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr v-for="(copy, index) in detail.copies" :key="copy.id">
+                            <td>{{ index + 1 }}</td>
+                            <td class="mono">{{ shortId(copy.id) }}</td>
+                            <td>
+                                <span class="badge" :class="copy.isBorrowed ? 'badge-orange' : 'badge-green'">
+                                    {{ copy.isBorrowed ? '已借出' : '在馆可借' }}
+                                </span>
+                            </td>
+                            <td>{{ copy.loanCount }}</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="detailVisible = false">关 闭</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 副本管理 ============ -->
+    <div class="modal-mask" v-if="copyVisible" @click.self="copyVisible = false">
+        <div class="modal">
+            <div class="modal-head">
+                <h3>图书副本编辑 —— 《{{ copyData.title }}》</h3>
+                <button class="close" @click="copyVisible = false">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    新增副本后库存 +1；删除副本后库存 -1；借阅中的副本、存在借阅历史的副本不能删除。
+                </div>
+                <div class="row" style="margin-bottom:14px">
+                    <span class="badge badge-blue">库存（可借）：{{ copyData.stock }}</span>
+                    <span class="badge badge-orange">已借出：{{ copyData.borrowed }}</span>
+                    <span class="spacer"></span>
+                    <button class="btn btn-primary btn-sm" @click="addCopy" :disabled="submitting">＋ 新增副本</button>
+                </div>
+                <div v-if="copyData.copies.length === 0" class="empty"><span class="icon">🗂️</span>该图书暂无副本</div>
+                <div v-else class="table-wrap">
+                    <table class="table" style="min-width:520px">
+                        <thead>
+                        <tr>
+                            <th>序号</th>
+                            <th>副本 ID</th>
+                            <th>借阅状态</th>
+                            <th>历史借阅次数</th>
+                            <th style="width:80px">操作</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr v-for="(copy, index) in copyData.copies" :key="copy.id">
+                            <td>{{ index + 1 }}</td>
+                            <td class="mono">{{ shortId(copy.id) }}</td>
+                            <td>
+                                <span class="badge" :class="copy.isBorrowed ? 'badge-orange' : 'badge-green'">
+                                    {{ copy.isBorrowed ? '已借出' : '在馆可借' }}
+                                </span>
+                            </td>
+                            <td>{{ copy.loanCount }}</td>
+                            <td>
+                                <button class="btn-link" style="color:#dc2626" v-if="!copy.isBorrowed"
+                                        @click="deleteCopy(copy)">删除</button>
+                                <span v-else class="muted" style="font-size:12px">借阅中</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="copyVisible = false">关 闭</button>
+            </div>
+        </div>
+    </div>
+
+    <datalist id="typeList">
+        <option value="计算机"></option>
+        <option value="文学"></option>
+        <option value="古典文学"></option>
+        <option value="历史"></option>
+        <option value="经济"></option>
+        <option value="哲学"></option>
+        <option value="艺术"></option>
+        <option value="教育"></option>
+        <option value="编程语言"></option>
+    </datalist>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {reactive, ref, onMounted, onBeforeUnmount} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const me = ref({permissions: []});
+            const has = function (permission) {
+                return (me.value.permissions || []).indexOf(permission) !== -1;
+            };
+
+            const query = reactive({keyword: '', type: '', status: '', availableOnly: false});
+            const rows = ref([]);
+            const types = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const loading = ref(false);
+            const submitting = ref(false);
+
+            const addVisible = ref(false);
+            const addForm = reactive({
+                title: '', author: '', type: '', publisher: '',
+                days: 7, price: 0, stock: 1, introduction: ''
+            });
+            const addCoverFile = ref(null);
+            const addCoverPreview = ref('');
+            const addImageFiles = ref([]);
+            const addImagePreviews = ref([]);
+
+            const editVisible = ref(false);
+            const editForm = reactive({
+                id: '', title: '', author: '', type: '', publisher: '',
+                days: 7, price: 0, stock: 0, status: '', introduction: '',
+                coverUrl: '', coverId: '', images: []
+            });
+            const editCoverFile = ref(null);
+            const editCoverPreview = ref('');
+            const editImageFiles = ref([]);
+            const editImagePreviews = ref([]);
+
+            const detailVisible = ref(false);
+            const detail = ref(null);
+
+            const copyVisible = ref(false);
+            const copyData = ref({title: '', stock: 0, borrowed: 0, copies: []});
+
+            function loadTypes() {
+                getApi('books/types').then(function (res) {
+                    types.value = res.data;
+                });
+            }
+
+            function search(page) {
+                pageNum.value = page || pageNum.value || 1;
+                loading.value = true;
+                getApi('books/page', {
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value,
+                    keyword: query.keyword,
+                    type: query.type,
+                    status: query.status,
+                    availableOnly: query.availableOnly ? 'true' : undefined
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                    total.value = 0;
+                    pages.value = 0;
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function resetQuery() {
+                Object.assign(query, {keyword: '', type: '', status: '', availableOnly: false});
+                search(1);
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                search(page);
+            }
+
+            /* ---------- 图片预览工具 ---------- */
+            function revoke(url) {
+                if (url && url.indexOf('blob:') === 0) {
+                    URL.revokeObjectURL(url);
+                }
+            }
+
+            function clearAddPreviews() {
+                revoke(addCoverPreview.value);
+                addCoverPreview.value = '';
+                addImagePreviews.value.forEach(function (item) {
+                    revoke(item.url);
+                });
+                addImagePreviews.value = [];
+                addImageFiles.value = [];
+                addCoverFile.value = null;
+            }
+
+            function clearEditPreviews() {
+                revoke(editCoverPreview.value);
+                editCoverPreview.value = '';
+                editImagePreviews.value.forEach(function (item) {
+                    revoke(item.url);
+                });
+                editImagePreviews.value = [];
+                editImageFiles.value = [];
+                editCoverFile.value = null;
+            }
+
+            function readFiles(fileList, multiple) {
+                const files = [];
+                for (let i = 0; i < fileList.length; i++) {
+                    if (fileList[i]) {
+                        files.push(fileList[i]);
+                    }
+                    if (!multiple) {
+                        break;
+                    }
+                }
+                return files;
+            }
+
+            /* ---------- 添加 ---------- */
+            function openAdd() {
+                Object.assign(addForm, {
+                    title: '', author: '', type: '', publisher: '',
+                    days: 7, price: 0, stock: 1, introduction: ''
+                });
+                clearAddPreviews();
+                addVisible.value = true;
+            }
+
+            function closeAdd() {
+                addVisible.value = false;
+                clearAddPreviews();
+            }
+
+            function onAddCover(event) {
+                const files = readFiles(event.target.files, false);
+                revoke(addCoverPreview.value);
+                addCoverFile.value = files[0] || null;
+                addCoverPreview.value = files[0] ? URL.createObjectURL(files[0]) : '';
+                event.target.value = '';
+            }
+
+            function clearAddCover() {
+                revoke(addCoverPreview.value);
+                addCoverPreview.value = '';
+                addCoverFile.value = null;
+            }
+
+            function onAddImages(event) {
+                const files = readFiles(event.target.files, true);
+                files.forEach(function (file) {
+                    addImageFiles.value.push(file);
+                    addImagePreviews.value.push({url: URL.createObjectURL(file)});
+                });
+                event.target.value = '';
+            }
+
+            function removeAddImage(index) {
+                revoke(addImagePreviews.value[index].url);
+                addImagePreviews.value.splice(index, 1);
+                addImageFiles.value.splice(index, 1);
+            }
+
+            function buildBookFormData(form) {
+                const fd = new FormData();
+                fd.append('title', form.title);
+                fd.append('author', form.author);
+                fd.append('type', form.type);
+                fd.append('publisher', form.publisher);
+                fd.append('days', form.days);
+                fd.append('price', form.price);
+                fd.append('introduction', form.introduction || '');
+                return fd;
+            }
+
+            function validateForm(form) {
+                if (!form.title || !form.author || !form.type || !form.publisher) {
+                    toast('请填写书名、作者、类型和出版社', false);
+                    return false;
+                }
+                if (!form.days || form.days <= 0) {
+                    toast('还书期限必须大于 0 天', false);
+                    return false;
+                }
+                return true;
+            }
+
+            function submitAdd() {
+                if (!validateForm(addForm)) {
+                    return;
+                }
+                if (!addForm.stock || addForm.stock < 1) {
+                    toast('库存必须大于 0', false);
+                    return;
+                }
+                const fd = buildBookFormData(addForm);
+                fd.append('stock', addForm.stock);
+                if (addCoverFile.value) {
+                    fd.append('cover', addCoverFile.value);
+                }
+                addImageFiles.value.forEach(function (file) {
+                    fd.append('images', file);
+                });
+                submitting.value = true;
+                postFormApi('books', fd).then(function (res) {
+                    toast(res.msg || '添加成功', true);
+                    closeAdd();
+                    loadTypes();
+                    search(1);
+                }).finally(function () {
+                    submitting.value = false;
+                });
+            }
+
+            /* ---------- 编辑 ---------- */
+            function loadEditDetail(bookId) {
+                return getApi('books/' + bookId).then(function (res) {
+                    const data = res.data;
+                    Object.assign(editForm, {
+                        id: data.id,
+                        title: data.title,
+                        author: data.author,
+                        type: data.type,
+                        publisher: data.publisher,
+                        days: data.days,
+                        price: data.price,
+                        stock: data.stock,
+                        status: data.status,
+                        introduction: data.introduction || '',
+                        coverUrl: data.coverUrl || '',
+                        coverId: data.coverId || '',
+                        images: data.images || []
+                    });
+                });
+            }
+
+            function openEdit(book) {
+                clearEditPreviews();
+                loadEditDetail(book.id).then(function () {
+                    editVisible.value = true;
+                });
+            }
+
+            function closeEdit() {
+                editVisible.value = false;
+                clearEditPreviews();
+            }
+
+            function onEditCover(event) {
+                const files = readFiles(event.target.files, false);
+                revoke(editCoverPreview.value);
+                editCoverFile.value = files[0] || null;
+                editCoverPreview.value = files[0] ? URL.createObjectURL(files[0]) : '';
+                event.target.value = '';
+            }
+
+            function clearEditCover() {
+                revoke(editCoverPreview.value);
+                editCoverPreview.value = '';
+                editCoverFile.value = null;
+            }
+
+            function onEditImages(event) {
+                const files = readFiles(event.target.files, true);
+                files.forEach(function (file) {
+                    editImageFiles.value.push(file);
+                    editImagePreviews.value.push({url: URL.createObjectURL(file)});
+                });
+                event.target.value = '';
+            }
+
+            function removeEditImage(index) {
+                revoke(editImagePreviews.value[index].url);
+                editImagePreviews.value.splice(index, 1);
+                editImageFiles.value.splice(index, 1);
+            }
+
+            function deleteExistingImage(image) {
+                if (!window.confirm('确定删除该图片吗？删除后不可恢复。')) {
+                    return;
+                }
+                deleteApi('books/' + editForm.id + '/images/' + image.id).then(function (res) {
+                    toast(res.msg || '图片已删除', true);
+                    loadEditDetail(editForm.id).then(function () {
+                        search(pageNum.value);
+                    });
+                });
+            }
+
+            function submitEdit() {
+                if (!validateForm(editForm)) {
+                    return;
+                }
+                const fd = buildBookFormData(editForm);
+                if (editCoverFile.value) {
+                    fd.append('cover', editCoverFile.value);
+                }
+                editImageFiles.value.forEach(function (file) {
+                    fd.append('images', file);
+                });
+                submitting.value = true;
+                putFormApi('books/' + editForm.id, fd).then(function (res) {
+                    toast(res.msg || '修改成功', true);
+                    closeEdit();
+                    loadTypes();
+                    search(pageNum.value);
+                }).finally(function () {
+                    submitting.value = false;
+                });
+            }
+
+            /* ---------- 详情 / 副本 / 废弃 ---------- */
+            function openDetail(id) {
+                getApi('books/' + id).then(function (res) {
+                    detail.value = res.data;
+                    detailVisible.value = true;
+                });
+            }
+
+            function openCopies(book) {
+                getApi('books/' + book.id + '/copies').then(function (res) {
+                    copyData.value = res.data;
+                    copyVisible.value = true;
+                });
+            }
+
+            function addCopy() {
+                submitting.value = true;
+                postApi('books/' + copyData.value.bookId + '/copies').then(function (res) {
+                    toast(res.msg || '副本新增成功', true);
+                    copyData.value = res.data;
+                    search(pageNum.value);
+                }).finally(function () {
+                    submitting.value = false;
+                });
+            }
+
+            function deleteCopy(copy) {
+                if (!window.confirm('确定删除该副本吗？删除后库存将 -1。')) {
+                    return;
+                }
+                submitting.value = true;
+                deleteApi('books/copies/' + copy.id).then(function (res) {
+                    toast(res.msg || '删除成功', true);
+                    copyData.value = res.data;
+                    search(pageNum.value);
+                }).finally(function () {
+                    submitting.value = false;
+                });
+            }
+
+            function scrap(book) {
+                if (!window.confirm('确定要废弃《' + book.title + '》吗？废弃后状态改为「已废弃」，借阅记录将保留。')) {
+                    return;
+                }
+                postApi('books/' + book.id + '/scrap').then(function (res) {
+                    toast(res.msg || '废弃成功', true);
+                    search(pageNum.value);
+                });
+            }
+
+            onMounted(function () {
+                initPage({active: 'books', permissions: ['book:list', 'book:add', 'book:edit', 'book:scrap', 'book:copy']})
+                    .then(function (user) {
+                        me.value = user;
+                        loadTypes();
+                        search(1);
+                        const focus = new URLSearchParams(window.location.search).get('focus');
+                        if (focus === 'add' && has('book:add')) {
+                            openAdd();
+                        } else if (focus === 'scrap') {
+                            toast('请在列表中点击「废弃」按钮（副本全部归还后才能废弃）', true);
+                        } else if (focus === 'edit') {
+                            toast('请在列表中点击「编辑」按钮修改图书信息', true);
+                        } else if (focus === 'copy') {
+                            toast('请在列表中点击「副本」按钮编辑图书副本', true);
+                        }
+                    }).catch(function () {
+                });
+            });
+
+            onBeforeUnmount(function () {
+                clearAddPreviews();
+                clearEditPreviews();
+            });
+
+            return {
+                me, has, query, rows, types, total, pageNum, pageSize, pages, loading, submitting,
+                addVisible, addForm, addCoverPreview, addImagePreviews,
+                editVisible, editForm, editCoverPreview, editImagePreviews,
+                detailVisible, detail, copyVisible, copyData,
+                search, resetQuery, onPageChange, openAdd, closeAdd, onAddCover, clearAddCover,
+                onAddImages, removeAddImage, submitAdd, openEdit, closeEdit, onEditCover, clearEditCover,
+                onEditImages, removeEditImage, deleteExistingImage, submitEdit,
+                openDetail, openCopies, addCopy, deleteCopy, scrap,
+                imageUrl, openLightbox, money, fmt, statusBadge, shortId
+            };
+        }
+    }).mount('#booksApp');
+</script>
+</body>
+</html>

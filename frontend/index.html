@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div class="auth-page">
+    <div class="auth-side">
+        <div class="logo-row">
+            <span class="logo-badge">📚</span>
+            <span>SpringbootLibrary2026</span>
+        </div>
+        <h2>图书馆<br><span>借阅管理系统</span></h2>
+        <p>Spring Boot 3 + Spring Data JPA + MySQL 前后端分离项目，支持用户注册登录、图书管理与封面图片、
+            借阅归还、图书预约与到书推送、推荐审阅、数据统计和 AOP 操作日志。</p>
+        <div class="features">
+            <span>Spring Data JPA</span>
+            <span>服务端分页</span>
+            <span>图片上传</span>
+            <span>预约推送</span>
+            <span>AOP 日志</span>
+        </div>
+    </div>
+
+    <div class="auth-main">
+        <div class="auth-card" id="loginApp" v-cloak>
+            <h3>用户登录</h3>
+            <p class="tip">请输入用户名、密码和验证码后登录</p>
+
+            <div class="alert alert-error" v-if="errorMsg">
+                <span>⚠️</span><span>{{ errorMsg }}</span>
+            </div>
+
+            <form @submit.prevent="doLogin" autocomplete="off">
+                <div class="field">
+                    <label>用户名<span class="req">*</span></label>
+                    <input class="input" id="nameInput" v-model.trim="form.name"
+                           placeholder="请输入用户名，如 admin" maxlength="20" autocomplete="off">
+                </div>
+                <div class="field">
+                    <label>密码<span class="req">*</span></label>
+                    <input class="input" type="password" v-model.trim="form.password"
+                           placeholder="请输入密码" maxlength="20" autocomplete="new-password">
+                </div>
+                <div class="field">
+                    <label>验证码<span class="req">*</span></label>
+                    <div class="captcha-row">
+                        <input class="input" v-model.trim="form.captcha" placeholder="请输入右侧 4 位验证码"
+                               maxlength="4" style="flex:1">
+                        <img :src="captchaImage" alt="验证码" title="点击刷新验证码" @click="refreshCaptcha">
+                    </div>
+                </div>
+
+                <button class="btn btn-primary btn-block" type="submit" :disabled="loading">
+                    {{ loading ? '登录中...' : '登 录' }}
+                </button>
+                <button class="btn btn-block" type="button" style="margin-top:10px" @click="resetForm">重 置</button>
+            </form>
+
+            <div class="foot">
+                还没有账号？<a href="register.html">立即注册</a>
+            </div>
+            <div class="foot" style="margin-top:10px;font-size:12px;color:#94a3b8">
+                测试账号：
+                <a href="javascript:void(0)" @click="fill('admin')">admin/admin123</a> ·
+                <a href="javascript:void(0)" @click="fill('operator')">operator/operator123</a> ·
+                <a href="javascript:void(0)" @click="fill('student1')">student1/student123</a> ·
+                <a href="javascript:void(0)" @click="fill('teacher')">teacher/teacher123</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {createApp, reactive, ref, onMounted} = Vue;
+
+    createApp({
+        setup() {
+            const form = reactive({name: '', password: '', captcha: '', captchaId: ''});
+            const errorMsg = ref('');
+            const loading = ref(false);
+            const captchaImage = ref('');
+
+            function refreshCaptcha() {
+                form.captcha = '';
+                getApi('auth/captcha').then(function (res) {
+                    form.captchaId = res.data.captchaId;
+                    captchaImage.value = res.data.image;
+                }).catch(function () {
+                    captchaImage.value = '';
+                });
+            }
+
+            function resetForm() {
+                form.name = '';
+                form.password = '';
+                form.captcha = '';
+                errorMsg.value = '';
+                refreshCaptcha();
+                document.getElementById('nameInput').focus();
+            }
+
+            function fill(name) {
+                const map = {
+                    admin: ['admin', 'admin123'],
+                    operator: ['operator', 'operator123'],
+                    student1: ['student1', 'student123'],
+                    teacher: ['teacher', 'teacher123']
+                };
+                form.name = map[name][0];
+                form.password = map[name][1];
+                document.getElementById('nameInput').focus();
+            }
+
+            function doLogin() {
+                errorMsg.value = '';
+                if (!form.name) {
+                    errorMsg.value = '请输入用户名';
+                    return;
+                }
+                if (!form.password) {
+                    errorMsg.value = '请输入密码';
+                    return;
+                }
+                if (!form.captcha) {
+                    errorMsg.value = '请输入验证码';
+                    return;
+                }
+                loading.value = true;
+                postApi('auth/login', form).then(function (res) {
+                    saveLogin(res.data);
+                    toast('登录成功，正在进入首页...', true);
+                    setTimeout(function () {
+                        window.location.href = 'home.html';
+                    }, 350);
+                }).catch(function (error) {
+                    errorMsg.value = error.message || '登录失败';
+                    refreshCaptcha();
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            onMounted(function () {
+                refreshCaptcha();
+                document.getElementById('nameInput').focus();
+                if (getToken()) {
+                    getApi('auth/me').then(function () {
+                        window.location.href = 'home.html';
+                    }).catch(function () {
+                        clearToken();
+                    });
+                }
+            });
+
+            return {form, errorMsg, loading, captchaImage, refreshCaptcha, resetForm, fill, doLogin};
+        }
+    }).mount('#loginApp');
+</script>
+</body>
+</html>

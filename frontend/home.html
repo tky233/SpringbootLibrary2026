@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>首页 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="homeApp" v-cloak>
+    <div class="hero">
+        <h2>
+            你好，{{ me.name || '' }}
+            <span class="role-tag">{{ me.role || '' }}</span>
+        </h2>
+        <p>欢迎使用 SpringbootLibrary2026 图书馆借阅管理系统，请从下方功能卡进入相应功能。</p>
+        <div class="meta">
+            <span><b>手机号：</b>{{ me.phone || '—' }}</span>
+            <span><b>专业：</b>{{ me.major || '—' }}</span>
+            <span><b>角色信息：</b>{{ roleExtra(me) || '—' }}</span>
+            <span><b>上次登录：</b>{{ fmt(me.loginTime) }}</span>
+        </div>
+    </div>
+
+    <div class="stat-grid" style="margin-top:18px" v-if="dashboard">
+        <div class="stat-card">
+            <div class="label">馆藏图书（正常）</div>
+            <div class="value blue">{{ dashboard.books }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">可借副本总数</div>
+            <div class="value green">{{ dashboard.availableStock }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">我的借阅总数</div>
+            <div class="value">{{ dashboard.myLoans }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">未归还</div>
+            <div class="value orange">{{ dashboard.myUnreturned }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">已超期</div>
+            <div class="value red">{{ dashboard.myOverdue }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">未读消息</div>
+            <div class="value blue">{{ dashboard.unreadMessages }}</div>
+        </div>
+    </div>
+
+    <h3 style="margin:22px 0 0;font-size:16px">功能卡（{{ me.role }}）</h3>
+    <div class="cards">
+        <a class="func-card" v-for="card in me.cards" :key="card.permission" :href="card.url">
+            <div class="ico">{{ card.icon }}</div>
+            <div>
+                <h4>{{ card.title }}</h4>
+                <p>{{ card.desc }}</p>
+            </div>
+        </a>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px">
+        <div class="card">
+            <div class="card-title">
+                最新消息
+                <a class="hint" href="notifications.html" style="font-weight:400">查看全部 →</a>
+            </div>
+            <div v-if="messages.length === 0" class="empty" style="padding:26px">
+                <span class="icon">📭</span>暂无消息
+            </div>
+            <div v-else class="msg-list">
+                <div class="msg-item" :class="{unread: !msg.isRead}" v-for="msg in messages" :key="msg.id">
+                    <div class="ico">{{ msg.type === 'RESERVATION' ? '📚' : '💬' }}</div>
+                    <div class="body">
+                        <h4>{{ msg.title }}</h4>
+                        <p>{{ msg.content }}</p>
+                    </div>
+                    <div class="meta">{{ fmt(msg.createTime) }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                我的权限
+                <span class="hint">由实体类的 hasPermission() 决定</span>
+            </div>
+            <div class="pill-list">
+                <span class="badge badge-blue" v-for="p in me.permissions" :key="p">{{ p }}</span>
+            </div>
+            <div class="section-title" style="margin-top:20px">图书馆概况</div>
+            <div class="detail-grid" v-if="dashboard">
+                <div class="k">读者总数</div>
+                <div class="v">{{ dashboard.users }}</div>
+                <div class="k">借阅记录</div>
+                <div class="v">{{ dashboard.loans }} 条（未还 {{ dashboard.unreturned }}，超期 {{ dashboard.overdue }}）</div>
+                <div class="k">预约情况</div>
+                <div class="v">等待中 {{ dashboard.waitingReservations }}，已通知 {{ dashboard.notifiedReservations }}</div>
+                <div class="k">系统</div>
+                <div class="v">Spring Boot 3 + Spring Data JPA + MySQL，前后端分离</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {createApp, ref, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const me = ref({});
+            const dashboard = ref(null);
+            const messages = ref([]);
+
+            function loadDashboard() {
+                getApi('stats/dashboard').then(function (res) {
+                    dashboard.value = res.data;
+                }).catch(function () {
+                });
+            }
+
+            function loadMessages() {
+                getApi('notifications/latest', {limit: 5}).then(function (res) {
+                    messages.value = res.data;
+                }).catch(function () {
+                });
+            }
+
+            onMounted(function () {
+                initPage({active: 'home'}).then(function (user) {
+                    me.value = user;
+                    loadDashboard();
+                    loadMessages();
+                }).catch(function () {
+                });
+                $(document).on('library:notification', function () {
+                    loadDashboard();
+                    loadMessages();
+                });
+            });
+
+            return {me, dashboard, messages, fmt, roleExtra};
+        }
+    }).mount('#homeApp');
+</script>
+</body>
+</html>

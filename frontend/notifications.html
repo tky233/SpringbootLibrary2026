@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>消息中心 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="notificationsApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>消息中心</h1>
+            <p class="sub">预约到书等消息会通过 SSE 实时推送；未读消息会在顶部铃铛显示数量</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+            <button class="btn" @click="readAll">全部标记已读</button>
+        </div>
+    </div>
+
+    <div class="filter-card">
+        <div class="row">
+            <label class="row" style="gap:6px;font-size:13px;color:#64748b">
+                <input type="checkbox" v-model="onlyUnread" @change="load(1)"> 只看未读
+            </label>
+            <span class="spacer"></span>
+            <span class="filter-summary">未读 {{ unread }} 条，共 {{ total }} 条消息</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            消息列表
+            <span class="hint">点击消息可标记为已读</span>
+        </div>
+        <div v-if="loading" class="loading">加载中...</div>
+        <div v-else-if="rows.length === 0" class="empty">
+            <span class="icon">📭</span>暂无消息
+        </div>
+        <div v-else class="msg-list">
+            <div class="msg-item" :class="{unread: !msg.isRead}" v-for="msg in rows" :key="msg.id"
+                 @click="markRead(msg)" style="cursor:pointer">
+                <div class="ico">{{ msg.type === 'RESERVATION' ? '📚' : '💬' }}</div>
+                <div class="body">
+                    <h4>
+                        {{ msg.title }}
+                        <span class="badge badge-orange" v-if="!msg.isRead" style="margin-left:6px">未读</span>
+                    </h4>
+                    <p>{{ msg.content }}</p>
+                </div>
+                <div class="meta">
+                    <span>{{ fmt(msg.createTime) }}</span>
+                    <span class="badge" :class="msg.type === 'RESERVATION' ? 'badge-purple' : 'badge-blue'">
+                        {{ msg.type === 'RESERVATION' ? '预约通知' : '系统消息' }}
+                    </span>
+                </div>
+            </div>
+        </div>
+        <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+               @change="onPageChange"></pager>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {ref, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const rows = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const onlyUnread = ref(false);
+            const loading = ref(false);
+            const unread = ref(0);
+
+            function load(page) {
+                pageNum.value = page || 1;
+                loading.value = true;
+                getApi('notifications/page', {
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value,
+                    onlyUnread: onlyUnread.value ? 'true' : undefined
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                }).finally(function () {
+                    loading.value = false;
+                });
+                refreshUnreadCount();
+            }
+
+            function refreshUnreadCount() {
+                getApi('notifications/unreadCount').then(function (res) {
+                    unread.value = res.data.count;
+                    const $dot = $('#unreadDot');
+                    $dot.text(unread.value > 99 ? '99+' : (unread.value > 0 ? unread.value : ''));
+                });
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                load(page);
+            }
+
+            function markRead(msg) {
+                if (msg.isRead) {
+                    return;
+                }
+                postApi('notifications/' + msg.id + '/read').then(function () {
+                    msg.isRead = true;
+                    refreshUnreadCount();
+                });
+            }
+
+            function readAll() {
+                postApi('notifications/readAll').then(function (res) {
+                    toast(res.msg || '已全部标记为已读', true);
+                    rows.value.forEach(function (item) {
+                        item.isRead = true;
+                    });
+                    refreshUnreadCount();
+                });
+            }
+
+            onMounted(function () {
+                initPage({active: 'notifications'}).then(function () {
+                    load(1);
+                }).catch(function () {
+                });
+                $(document).on('library:notification', function () {
+                    if (pageNum.value === 1) {
+                        load(1);
+                    }
+                });
+            });
+
+            return {
+                rows, total, pageNum, pageSize, pages, onlyUnread, loading, unread,
+                load, onPageChange, markRead, readAll, fmt
+            };
+        }
+    }).mount('#notificationsApp');
+</script>
+</body>
+</html>

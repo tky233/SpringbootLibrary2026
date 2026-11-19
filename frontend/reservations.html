@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图书预约 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="reservationsApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>图书预约</h1>
+            <p class="sub">图书没有可借副本时可以预约；副本归还后会实时推送到消息中心</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+            <a class="btn" href="borrow.html">去借书</a>
+        </div>
+    </div>
+
+    <div class="tabs" v-if="has('myReservations') || has('reservation:manage')">
+        <button v-if="has('myReservations')" :class="{active: tab === 'mine'}" @click="switchTab('mine')">我的预约</button>
+        <button v-if="has('reservation:manage')" :class="{active: tab === 'all'}" @click="switchTab('all')">全部预约记录</button>
+    </div>
+
+    <!-- 我的预约 -->
+    <div class="card" v-show="tab === 'mine'">
+        <div class="card-title">
+            我的预约
+            <span class="hint">按预约时间倒序，共 {{ mineTotal }} 条</span>
+        </div>
+
+        <div v-if="loadingMine" class="loading">加载中...</div>
+        <div v-else-if="mineRows.length === 0" class="empty">
+            <span class="icon">🔔</span>你还没有预约记录。没有可借副本的图书可以在「借书」页预约。
+        </div>
+        <div v-else class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>图书</th>
+                    <th>排队序号</th>
+                    <th>状态</th>
+                    <th>预约时间</th>
+                    <th>通知时间</th>
+                    <th>完成时间</th>
+                    <th style="width:160px">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="row in mineRows" :key="row.id">
+                    <td>
+                        <div class="book-cell">
+                            <img v-if="row.coverUrl" class="thumb sm" :src="imageUrl(row.coverUrl)" :alt="row.bookTitle">
+                            <div v-else class="thumb sm placeholder">📕</div>
+                            <div>
+                                <div class="title">{{ row.bookTitle }}</div>
+                                <div class="sub">{{ row.author }}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td>{{ row.queueNo || '—' }}</td>
+                    <td><span class="badge" :class="statusBadge(row.status)">{{ row.status }}</span></td>
+                    <td>{{ fmt(row.createTime) }}</td>
+                    <td>{{ fmt(row.notifyTime) }}</td>
+                    <td>{{ fmt(row.finishTime) }}</td>
+                    <td class="actions">
+                        <a class="btn-link" v-if="row.status === '已通知'" href="borrow.html">去借书</a>
+                        <button class="btn-link" style="color:#dc2626"
+                                v-if="row.status === '等待中' || row.status === '已通知'"
+                                @click="cancel(row)">取消预约</button>
+                        <span class="muted" v-if="row.status === '已完成' || row.status === '已取消'">—</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <pager :page="minePage" :size="mineSize" :total="mineTotal" :pages="minePages"
+               @change="onMinePage"></pager>
+    </div>
+
+    <!-- 全部预约 -->
+    <div v-show="tab === 'all'">
+        <div class="filter-card">
+            <div class="filter-grid">
+                <div class="field">
+                    <label>关键字</label>
+                    <input class="input" v-model.trim="allQuery.keyword" placeholder="书名 / 用户名"
+                           @keyup.enter="loadAll(1)">
+                </div>
+                <div class="field">
+                    <label>状态</label>
+                    <select class="input" v-model="allQuery.status">
+                        <option value="">全部状态</option>
+                        <option value="等待中">等待中</option>
+                        <option value="已通知">已通知</option>
+                        <option value="已完成">已完成</option>
+                        <option value="已取消">已取消</option>
+                    </select>
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button class="btn btn-primary" @click="loadAll(1)">查 询</button>
+                <button class="btn" @click="resetAll">重 置</button>
+                <span class="spacer"></span>
+                <span class="filter-summary">共 {{ allTotal }} 条</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                全部预约记录
+                <span class="hint">到书通知由系统在副本归还时自动推送</span>
+            </div>
+            <div v-if="loadingAll" class="loading">加载中...</div>
+            <div v-else-if="allRows.length === 0" class="empty">
+                <span class="icon">📌</span>暂无预约记录
+            </div>
+            <div v-else class="table-wrap">
+                <table class="table">
+                    <thead>
+                    <tr>
+                        <th>预约人</th>
+                        <th>角色 / 专业</th>
+                        <th>图书</th>
+                        <th>排队序号</th>
+                        <th>状态</th>
+                        <th>预约时间</th>
+                        <th>通知时间</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr v-for="row in allRows" :key="row.id">
+                        <td><b>{{ row.userName }}</b></td>
+                        <td>
+                            <span class="badge" :class="roleBadge(row.userRole)">{{ row.userRole }}</span>
+                            <span class="muted" style="font-size:12px"> {{ row.userMajor }}</span>
+                        </td>
+                        <td>{{ row.bookTitle }}</td>
+                        <td>{{ row.queueNo || '—' }}</td>
+                        <td><span class="badge" :class="statusBadge(row.status)">{{ row.status }}</span></td>
+                        <td>{{ fmt(row.createTime) }}</td>
+                        <td>{{ fmt(row.notifyTime) }}</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <pager :page="allPage" :size="allSize" :total="allTotal" :pages="allPages"
+                   @change="onAllPage"></pager>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {ref, reactive, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const me = ref({permissions: []});
+            const has = function (permission) {
+                return (me.value.permissions || []).indexOf(permission) !== -1;
+            };
+
+            const tab = ref('mine');
+            const mineRows = ref([]);
+            const mineTotal = ref(0);
+            const minePage = ref(1);
+            const mineSize = ref(10);
+            const minePages = ref(0);
+            const loadingMine = ref(false);
+
+            const allQuery = reactive({keyword: '', status: ''});
+            const allRows = ref([]);
+            const allTotal = ref(0);
+            const allPage = ref(1);
+            const allSize = ref(10);
+            const allPages = ref(0);
+            const loadingAll = ref(false);
+
+            function loadMine(page) {
+                minePage.value = page || 1;
+                loadingMine.value = true;
+                getApi('reservations/mine', {
+                    pageNum: minePage.value,
+                    pageSize: mineSize.value
+                }).then(function (res) {
+                    mineRows.value = res.data.list;
+                    mineTotal.value = res.data.total;
+                    minePages.value = res.data.pages;
+                }).catch(function () {
+                    mineRows.value = [];
+                }).finally(function () {
+                    loadingMine.value = false;
+                });
+            }
+
+            function onMinePage(page, size) {
+                mineSize.value = size;
+                loadMine(page);
+            }
+
+            function loadAll(page) {
+                allPage.value = page || 1;
+                loadingAll.value = true;
+                getApi('reservations/page', {
+                    pageNum: allPage.value,
+                    pageSize: allSize.value,
+                    keyword: allQuery.keyword,
+                    status: allQuery.status
+                }).then(function (res) {
+                    allRows.value = res.data.list;
+                    allTotal.value = res.data.total;
+                    allPages.value = res.data.pages;
+                }).catch(function () {
+                    allRows.value = [];
+                }).finally(function () {
+                    loadingAll.value = false;
+                });
+            }
+
+            function onAllPage(page, size) {
+                allSize.value = size;
+                loadAll(page);
+            }
+
+            function resetAll() {
+                Object.assign(allQuery, {keyword: '', status: ''});
+                loadAll(1);
+            }
+
+            function switchTab(value) {
+                tab.value = value;
+                if (value === 'mine') {
+                    loadMine(1);
+                } else {
+                    loadAll(1);
+                }
+            }
+
+            function cancel(row) {
+                if (!window.confirm('确定取消预约《' + row.bookTitle + '》吗？')) {
+                    return;
+                }
+                postApi('reservations/' + row.id + '/cancel').then(function (res) {
+                    toast(res.msg || '预约已取消', true);
+                    loadMine(minePage.value);
+                });
+            }
+
+            onMounted(function () {
+                initPage({active: 'reservations', permissions: ['myReservations', 'reservation:manage']})
+                    .then(function (user) {
+                        me.value = user;
+                        const param = new URLSearchParams(window.location.search).get('tab');
+                        if (param === 'all' && has('reservation:manage')) {
+                            tab.value = 'all';
+                            loadAll(1);
+                        } else if (has('myReservations')) {
+                            tab.value = 'mine';
+                            loadMine(1);
+                        } else {
+                            tab.value = 'all';
+                            loadAll(1);
+                        }
+                    }).catch(function () {
+                });
+                $(document).on('library:notification', function () {
+                    if (tab.value === 'mine') {
+                        loadMine(minePage.value);
+                    }
+                });
+            });
+
+            return {
+                me, has, tab, mineRows, mineTotal, minePage, mineSize, minePages, loadingMine,
+                allQuery, allRows, allTotal, allPage, allSize, allPages, loadingAll,
+                loadMine, onMinePage, loadAll, onAllPage, resetAll, switchTab, cancel,
+                imageUrl, fmt, statusBadge, roleBadge
+            };
+        }
+    }).mount('#reservationsApp');
+</script>
+</body>
+</html>

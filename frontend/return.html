@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>还书 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="returnApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>还书</h1>
+            <p class="sub">显示自己借阅中的副本，归还后记录从本页消失，库存 +1；如有人预约，会实时通知对方</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+            <a class="btn" href="borrow.html">去借书</a>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            我借阅中的图书
+            <span class="hint">共 {{ total }} 条未归还记录</span>
+        </div>
+
+        <div v-if="loading" class="loading">加载中...</div>
+        <div v-else-if="rows.length === 0" class="empty">
+            <span class="icon">✅</span>当前没有需要归还的图书
+        </div>
+        <div v-else class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>图书</th>
+                    <th>作者</th>
+                    <th>副本 ID</th>
+                    <th>借书日期</th>
+                    <th>应还日期</th>
+                    <th>状态</th>
+                    <th style="width:90px">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="loan in rows" :key="loan.id">
+                    <td><b>{{ loan.title }}</b></td>
+                    <td>{{ loan.author }}</td>
+                    <td class="mono">{{ shortId(loan.copyId) }}</td>
+                    <td>{{ fmt(loan.borrowDate) }}</td>
+                    <td>{{ fmt(loan.dueDate) }}</td>
+                    <td><span class="badge" :class="statusBadge(loan.statusText)">{{ loan.statusText }}</span></td>
+                    <td>
+                        <button class="btn btn-primary btn-sm" @click="returnBook(loan)">归 还</button>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+               @change="onPageChange"></pager>
+    </div>
+
+    <div class="card">
+        <div class="card-title">还书说明</div>
+        <div class="detail-grid">
+            <div class="k">归还对象</div>
+            <div class="v">按「副本 id」归还，一本图书有多个副本时互不影响</div>
+            <div class="k">库存联动</div>
+            <div class="v">归还成功后副本变为「在馆可借」，图书库存 +1</div>
+            <div class="k">预约通知</div>
+            <div class="v">若该图书有读者预约，系统按预约顺序通知最靠前的一位，前端实时收到消息</div>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {ref, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const rows = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const loading = ref(false);
+
+            function load(page) {
+                pageNum.value = page || 1;
+                loading.value = true;
+                getApi('loans/mine', {
+                    status: '未还',
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                    total.value = 0;
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                load(page);
+            }
+
+            function returnBook(loan) {
+                if (!window.confirm('确定归还《' + loan.title + '》吗？')) {
+                    return;
+                }
+                postApi('loans/return', {copyId: loan.copyId}).then(function (res) {
+                    toast(res.msg || '归还成功', true);
+                    load(pageNum.value);
+                });
+            }
+
+            onMounted(function () {
+                initPage({active: 'return', permission: 'return'}).then(function () {
+                    load(1);
+                }).catch(function () {
+                });
+            });
+
+            return {
+                rows, total, pageNum, pageSize, pages, loading,
+                load, onPageChange, returnBook,
+                fmt, shortId, statusBadge
+            };
+        }
+    }).mount('#returnApp');
+</script>
+</body>
+</html>

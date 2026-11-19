@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户信息查询 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="usersApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>用户信息查询</h1>
+            <p class="sub">服务端分页（默认 10 条）+ 多条件组合查询：姓名、角色、专业、手机号、创建时间范围</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+        </div>
+    </div>
+
+    <div class="filter-card">
+        <div class="filter-grid">
+            <div class="field">
+                <label>姓名</label>
+                <input class="input" v-model.trim="query.name" placeholder="模糊匹配姓名" @keyup.enter="search(1)">
+            </div>
+            <div class="field">
+                <label>角色</label>
+                <select class="input" v-model="query.role">
+                    <option value="">全部角色</option>
+                    <option value="管理员">管理员</option>
+                    <option value="操作员">操作员</option>
+                    <option value="学生">学生</option>
+                    <option value="教师">教师</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>专业</label>
+                <input class="input" v-model.trim="query.major" placeholder="模糊匹配专业" @keyup.enter="search(1)">
+            </div>
+            <div class="field">
+                <label>手机号</label>
+                <input class="input" v-model.trim="query.phone" placeholder="模糊匹配手机号" @keyup.enter="search(1)">
+            </div>
+            <div class="field">
+                <label>创建时间从</label>
+                <input class="input" type="date" v-model="query.startTime">
+            </div>
+            <div class="field">
+                <label>创建时间到</label>
+                <input class="input" type="date" v-model="query.endTime">
+            </div>
+        </div>
+        <div class="filter-actions">
+            <button class="btn btn-primary" @click="search(1)">查 询</button>
+            <button class="btn" @click="resetQuery">重 置</button>
+            <span class="spacer"></span>
+            <span class="filter-summary">当前条件：{{ conditionText }}</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            用户列表
+            <span class="hint">共 {{ total }} 条，按创建时间倒序</span>
+        </div>
+
+        <div v-if="loading" class="loading">加载中...</div>
+        <div v-else-if="rows.length === 0" class="empty">
+            <span class="icon">🔍</span>没有符合条件的用户
+        </div>
+        <div v-else class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>姓名</th>
+                    <th>角色</th>
+                    <th>手机号</th>
+                    <th>专业</th>
+                    <th>角色信息</th>
+                    <th>创建时间</th>
+                    <th>最后登录</th>
+                    <th style="width:80px">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="user in rows" :key="user.id">
+                    <td>
+                        <div style="display:flex;align-items:center;gap:10px">
+                            <span class="avatar">{{ (user.name || '?').substring(0, 1) }}</span>
+                            <b>{{ user.name }}</b>
+                        </div>
+                    </td>
+                    <td><span class="badge" :class="roleBadge(user.role)">{{ user.role }}</span></td>
+                    <td>{{ user.phone || '—' }}</td>
+                    <td>{{ user.major || '—' }}</td>
+                    <td class="muted" style="font-size:12.5px">{{ extraOf(user) }}</td>
+                    <td>{{ fmt(user.createTime) }}</td>
+                    <td>{{ fmt(user.loginTime) }}</td>
+                    <td><button class="btn-link" @click="openDetail(user.id)">查看</button></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+               @change="onPageChange"></pager>
+    </div>
+
+    <!-- 用户详情 -->
+    <div class="modal-mask" v-if="detailVisible" @click.self="detailVisible = false">
+        <div class="modal">
+            <div class="modal-head">
+                <h3>用户详情</h3>
+                <button class="close" @click="detailVisible = false">✕</button>
+            </div>
+            <div class="modal-body" v-if="detail">
+                <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px">
+                    <span class="avatar" style="width:48px;height:48px;font-size:18px">
+                        {{ (detail.name || '?').substring(0, 1) }}
+                    </span>
+                    <div>
+                        <div style="font-size:17px;font-weight:700">{{ detail.name }}</div>
+                        <span class="badge" :class="roleBadge(detail.role)">{{ detail.role }}</span>
+                    </div>
+                </div>
+                <div class="detail-grid">
+                    <div class="k">用户 id</div>
+                    <div class="v mono">{{ detail.id }}</div>
+                    <div class="k">手机号</div>
+                    <div class="v">{{ detail.phone || '—' }}</div>
+                    <div class="k">专业</div>
+                    <div class="v">{{ detail.major || '—' }}</div>
+                    <template v-if="detail.role === '管理员'">
+                        <div class="k">权限等级</div>
+                        <div class="v">{{ detail.permissionLevel || '—' }}</div>
+                        <div class="k">入职时间</div>
+                        <div class="v">{{ fmtDate(detail.entryTime) }}</div>
+                    </template>
+                    <template v-if="detail.role === '操作员'">
+                        <div class="k">负责区域</div>
+                        <div class="v">{{ detail.area || '—' }}</div>
+                        <div class="k">职务</div>
+                        <div class="v">{{ detail.duty || '—' }}</div>
+                    </template>
+                    <template v-if="detail.role === '学生'">
+                        <div class="k">年级</div>
+                        <div class="v">{{ detail.grade || '—' }}</div>
+                        <div class="k">学院</div>
+                        <div class="v">{{ detail.college || '—' }}</div>
+                    </template>
+                    <template v-if="detail.role === '教师'">
+                        <div class="k">学院</div>
+                        <div class="v">{{ detail.college || '—' }}</div>
+                        <div class="k">职称</div>
+                        <div class="v">{{ detail.title || '—' }}</div>
+                    </template>
+                    <div class="k">创建时间</div>
+                    <div class="v">{{ fmt(detail.createTime) }}</div>
+                    <div class="k">最后登录</div>
+                    <div class="v">{{ fmt(detail.loginTime) }}</div>
+                    <div class="k">权限编码</div>
+                    <div class="v">
+                        <span class="badge badge-blue" v-for="p in detail.permissions" :key="p"
+                              style="margin:2px 4px 2px 0">{{ p }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="detailVisible = false">关 闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {reactive, ref, computed, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const query = reactive({name: '', role: '', major: '', phone: '', startTime: '', endTime: ''});
+            const rows = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const loading = ref(false);
+            const detailVisible = ref(false);
+            const detail = ref(null);
+
+            const conditionText = computed(function () {
+                const parts = [];
+                if (query.name) parts.push('姓名=' + query.name);
+                if (query.role) parts.push('角色=' + query.role);
+                if (query.major) parts.push('专业=' + query.major);
+                if (query.phone) parts.push('手机号=' + query.phone);
+                if (query.startTime) parts.push('创建≥' + query.startTime);
+                if (query.endTime) parts.push('创建≤' + query.endTime);
+                return parts.length ? parts.join('，') : '无条件（显示全部）';
+            });
+
+            function search(page) {
+                pageNum.value = page || 1;
+                loading.value = true;
+                getApi('users/page', {
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value,
+                    name: query.name,
+                    role: query.role,
+                    major: query.major,
+                    phone: query.phone,
+                    startTime: query.startTime,
+                    endTime: query.endTime
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                    total.value = 0;
+                    pages.value = 0;
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function resetQuery() {
+                Object.assign(query, {name: '', role: '', major: '', phone: '', startTime: '', endTime: ''});
+                search(1);
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                search(page);
+            }
+
+            function openDetail(id) {
+                getApi('users/' + id).then(function (res) {
+                    detail.value = res.data;
+                    detailVisible.value = true;
+                });
+            }
+
+            function extraOf(user) {
+                if (user.role === '管理员') {
+                    return '权限等级 ' + (user.permissionLevel || '—') + '，入职 ' + fmtDate(user.entryTime);
+                }
+                if (user.role === '操作员') {
+                    return (user.area || '—') + ' / ' + (user.duty || '—');
+                }
+                if (user.role === '学生') {
+                    return (user.grade || '—') + ' / ' + (user.college || '—');
+                }
+                if (user.role === '教师') {
+                    return (user.college || '—') + ' / ' + (user.title || '—');
+                }
+                return '—';
+            }
+
+            onMounted(function () {
+                initPage({active: 'users', permission: 'user:query'})
+                    .then(function () {
+                        search(1);
+                    }).catch(function () {
+                });
+            });
+
+            return {
+                query, rows, total, pageNum, pageSize, pages, loading, detailVisible, detail,
+                conditionText, search, resetQuery, onPageChange, openDetail, extraOf,
+                fmt, fmtDate, roleBadge
+            };
+        }
+    }).mount('#usersApp');
+</script>
+</body>
+</html>

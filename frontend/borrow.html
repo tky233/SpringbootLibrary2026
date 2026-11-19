@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>借书 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="borrowApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>借书</h1>
+            <p class="sub">选择图书完成借阅；某本书没有可借副本时可以预约，副本归还后会实时收到通知</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+            <a class="btn" href="return.html">去还书</a>
+        </div>
+    </div>
+
+    <div class="grid-2">
+        <div class="card">
+            <div class="card-title">
+                可借图书
+                <span class="hint">共 {{ total }} 种图书</span>
+            </div>
+            <div class="row" style="margin-bottom:14px">
+                <input class="input" style="flex:1;min-width:150px" v-model.trim="keyword"
+                       placeholder="书名 / 作者 / 类型 / 出版社" @keyup.enter="search(1)">
+                <button class="btn btn-primary" @click="search(1)">查 询</button>
+            </div>
+
+            <div v-if="loading" class="loading">加载中...</div>
+            <div v-else-if="rows.length === 0" class="empty">
+                <span class="icon">📚</span>没有符合条件的图书
+            </div>
+            <div v-else class="book-grid">
+                <div class="book-card" v-for="book in rows" :key="book.id">
+                    <img v-if="book.coverUrl" class="thumb" :src="imageUrl(book.coverUrl)" :alt="book.title"
+                         @click="openLightbox(book.coverUrl)" style="cursor:zoom-in">
+                    <div v-else class="thumb placeholder">📕</div>
+                    <div class="info">
+                        <h4>{{ book.title }}</h4>
+                        <div class="meta">{{ book.author }} · {{ book.type }}</div>
+                        <div class="meta">{{ book.publisher }}</div>
+                        <div class="meta">
+                            库存 <b :style="{color: book.stock > 0 ? '#16a34a' : '#dc2626'}">{{ book.stock }}</b> 本
+                            <span v-if="book.reservedCount > 0" class="badge badge-orange"
+                                  style="margin-left:4px">预约 {{ book.reservedCount }}</span>
+                        </div>
+                        <div class="foot">
+                            <button class="btn btn-primary btn-sm" v-if="book.stock > 0"
+                                    @click="borrow(book)">借 阅</button>
+                            <button class="btn btn-sm" v-else @click="reserve(book)">预 约</button>
+                            <button class="btn-link" @click="showDetail(book.id)">详情</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+                   @change="onPageChange"></pager>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                我当前借阅中
+                <a class="hint" href="myLoans.html">查看全部记录 →</a>
+            </div>
+            <div v-if="myLoans.length === 0" class="empty" style="padding:34px">
+                <span class="icon">📖</span>当前没有未归还的图书
+            </div>
+            <div v-else class="table-wrap">
+                <table class="table" style="min-width:0">
+                    <thead>
+                    <tr>
+                        <th>书名</th>
+                        <th>应还日期</th>
+                        <th>状态</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr v-for="loan in myLoans" :key="loan.id">
+                        <td>{{ loan.title }}</td>
+                        <td>{{ fmtDate(loan.dueDate) }}</td>
+                        <td><span class="badge" :class="statusBadge(loan.statusText)">{{ loan.statusText }}</span></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="alert alert-info" style="margin-top:16px">
+                借阅规则：借书后库存 -1；应还日期按图书的「还书期限」计算；
+                没有可借副本时可预约，归还后系统会通过站内消息实时通知。
+            </div>
+        </div>
+    </div>
+
+    <!-- 图书详情 -->
+    <div class="modal-mask" v-if="detailVisible" @click.self="detailVisible = false">
+        <div class="modal wide">
+            <div class="modal-head">
+                <h3>图书详情</h3>
+                <button class="close" @click="detailVisible = false">✕</button>
+            </div>
+            <div class="modal-body" v-if="detail">
+                <div class="detail-top">
+                    <img v-if="detail.coverUrl" class="detail-cover" :src="imageUrl(detail.coverUrl)" alt="封面"
+                         @click="openLightbox(detail.coverUrl)" style="cursor:zoom-in">
+                    <div v-else class="detail-cover placeholder">📕</div>
+                    <div class="info">
+                        <h3 style="margin:0 0 6px;font-size:19px">{{ detail.title }}</h3>
+                        <div class="row" style="margin-bottom:12px">
+                            <span class="badge badge-blue">{{ detail.type }}</span>
+                            <span class="badge badge-green" v-if="detail.stock > 0">可借 {{ detail.stock }} 本</span>
+                            <span class="badge badge-orange" v-else>暂无可借副本</span>
+                        </div>
+                        <div class="detail-grid">
+                            <div class="k">作者</div>
+                            <div class="v">{{ detail.author }}</div>
+                            <div class="k">出版社</div>
+                            <div class="v">{{ detail.publisher }}</div>
+                            <div class="k">价格</div>
+                            <div class="v">¥{{ money(detail.price) }}</div>
+                            <div class="k">期限</div>
+                            <div class="v">{{ detail.days }} 天</div>
+                            <div class="k">预约人数</div>
+                            <div class="v">{{ detail.reservedCount }}</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="section-title">图书简介</div>
+                <p style="margin:0;line-height:1.7;color:#475569">{{ detail.introduction || '暂无简介' }}</p>
+                <div class="section-title">相关图片（{{ detail.images.length }} 张）</div>
+                <div v-if="detail.images.length === 0" class="gallery-empty">该图书暂无相关图片</div>
+                <div v-else class="gallery">
+                    <div class="gallery-item" v-for="img in detail.images" :key="img.id">
+                        <img :src="imageUrl(img.url)" :alt="img.fileName" @click="openLightbox(img.url)">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="detailVisible = false">关 闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {ref, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const keyword = ref('');
+            const rows = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const loading = ref(false);
+            const myLoans = ref([]);
+            const detailVisible = ref(false);
+            const detail = ref(null);
+
+            function search(page) {
+                pageNum.value = page || 1;
+                loading.value = true;
+                getApi('books/page', {
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value,
+                    keyword: keyword.value,
+                    status: '正常'
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function loadMyLoans() {
+                getApi('loans/mine', {status: '未还', pageNum: 1, pageSize: 5}).then(function (res) {
+                    myLoans.value = res.data.list;
+                }).catch(function () {
+                    myLoans.value = [];
+                });
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                search(page);
+            }
+
+            function borrow(book) {
+                if (!window.confirm('确定借阅《' + book.title + '》吗？')) {
+                    return;
+                }
+                postApi('loans/borrow', {bookId: book.id}).then(function (res) {
+                    toast(res.msg || '借阅成功', true);
+                    search(pageNum.value);
+                    loadMyLoans();
+                });
+            }
+
+            function reserve(book) {
+                if (!window.confirm('《' + book.title + '》暂无可借副本，确定预约吗？有副本归还后会通知你。')) {
+                    return;
+                }
+                postApi('reservations', {bookId: book.id}).then(function (res) {
+                    toast(res.msg || '预约成功', true);
+                    search(pageNum.value);
+                });
+            }
+
+            function showDetail(id) {
+                getApi('books/' + id).then(function (res) {
+                    detail.value = res.data;
+                    detailVisible.value = true;
+                });
+            }
+
+            onMounted(function () {
+                initPage({active: 'borrow', permission: 'borrow'}).then(function () {
+                    search(1);
+                    loadMyLoans();
+                }).catch(function () {
+                });
+                $(document).on('library:notification', function () {
+                    search(pageNum.value);
+                });
+            });
+
+            return {
+                keyword, rows, total, pageNum, pageSize, pages, loading, myLoans,
+                detailVisible, detail,
+                search, onPageChange, borrow, reserve, showDetail,
+                imageUrl, openLightbox, money, fmtDate, statusBadge
+            };
+        }
+    }).mount('#borrowApp');
+</script>
+</body>
+</html>

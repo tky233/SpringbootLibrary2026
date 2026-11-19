@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人借阅查询 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="myLoansApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>个人借阅查询</h1>
+            <p class="sub">查看自己的全部 / 未还 / 已还 / 超期借阅记录，支持借阅日期范围查询与服务端分页</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+        </div>
+    </div>
+
+    <div class="filter-card">
+        <div class="tabs" style="margin-bottom:14px">
+            <button :class="{active: query.status === ''}" @click="changeStatus('')">全部借阅</button>
+            <button :class="{active: query.status === '未还'}" @click="changeStatus('未还')">未还</button>
+            <button :class="{active: query.status === '已还'}" @click="changeStatus('已还')">已还</button>
+            <button :class="{active: query.status === '超期'}" @click="changeStatus('超期')">超期</button>
+        </div>
+        <div class="filter-grid">
+            <div class="field">
+                <label>借阅日期从</label>
+                <input class="input" type="date" v-model="query.startDate">
+            </div>
+            <div class="field">
+                <label>借阅日期到</label>
+                <input class="input" type="date" v-model="query.endDate">
+            </div>
+        </div>
+        <div class="filter-actions">
+            <button class="btn btn-primary" @click="search(1)">查 询</button>
+            <button class="btn" @click="resetQuery">重 置</button>
+            <span class="spacer"></span>
+            <span class="filter-summary">共 {{ total }} 条记录</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            借阅记录
+            <span class="hint">按借阅时间倒序，默认每页 10 条</span>
+        </div>
+        <div v-if="loading" class="loading">加载中...</div>
+        <div v-else-if="rows.length === 0" class="empty">
+            <span class="icon">🕒</span>没有符合条件的借阅记录
+        </div>
+        <div v-else class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>图书</th>
+                    <th>作者</th>
+                    <th>类型</th>
+                    <th>借书日期</th>
+                    <th>应还日期</th>
+                    <th>还书日期</th>
+                    <th>状态</th>
+                    <th>剩余天数</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="loan in rows" :key="loan.id">
+                    <td><b>{{ loan.title }}</b></td>
+                    <td>{{ loan.author }}</td>
+                    <td><span class="badge badge-blue">{{ loan.type }}</span></td>
+                    <td>{{ fmt(loan.borrowDate) }}</td>
+                    <td>{{ fmt(loan.dueDate) }}</td>
+                    <td>{{ fmt(loan.returnDate) }}</td>
+                    <td><span class="badge" :class="statusBadge(loan.statusText)">{{ loan.statusText }}</span></td>
+                    <td>
+                        <span v-if="loan.statusText === '已还'" class="muted">—</span>
+                        <span v-else :style="{color: loan.daysLeft < 0 ? '#dc2626' : (loan.daysLeft <= 3 ? '#d97706' : '#16a34a')}">
+                            {{ loan.daysLeft < 0 ? '已超期 ' + (-loan.daysLeft) + ' 天' : loan.daysLeft + ' 天' }}
+                        </span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+               @change="onPageChange"></pager>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {reactive, ref, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const query = reactive({status: '', startDate: '', endDate: ''});
+            const rows = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const loading = ref(false);
+
+            function search(page) {
+                pageNum.value = page || 1;
+                loading.value = true;
+                getApi('loans/mine', {
+                    status: query.status,
+                    startDate: query.startDate,
+                    endDate: query.endDate,
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                    total.value = 0;
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function changeStatus(status) {
+                query.status = status;
+                search(1);
+            }
+
+            function resetQuery() {
+                Object.assign(query, {status: '', startDate: '', endDate: ''});
+                search(1);
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                search(page);
+            }
+
+            onMounted(function () {
+                initPage({active: 'myLoans', permission: 'myLoans'}).then(function () {
+                    search(1);
+                }).catch(function () {
+                });
+            });
+
+            return {
+                query, rows, total, pageNum, pageSize, pages, loading,
+                search, changeStatus, resetQuery, onPageChange,
+                fmt, statusBadge
+            };
+        }
+    }).mount('#myLoansApp');
+</script>
+</body>
+</html>

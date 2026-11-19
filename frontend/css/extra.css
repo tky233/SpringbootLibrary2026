@@ -1,0 +1,695 @@
+/* ============================================================
+   SpringbootLibrary2026 —— 在作业二样式基础上补充的样式
+   分页 / 筛选条 / 封面 / 图片画廊 / 消息中心 / 上传预览
+   ============================================================ */
+
+/* ---------------- 顶部导航增强 ---------------- */
+.topbar .nav {
+    flex: 1;
+    margin-left: 26px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.topbar .nav::-webkit-scrollbar {
+    display: none;
+}
+
+.topbar .nav a {
+    white-space: nowrap;
+}
+
+.topbar .user {
+    flex: none;
+}
+
+.topbar .bell {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    font-size: 17px;
+    color: #64748b;
+    transition: .16s;
+}
+
+.topbar .bell:hover {
+    background: var(--primary-light);
+    border-color: #c9dcff;
+    color: var(--primary);
+}
+
+.topbar .bell .dot {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 10px;
+    background: var(--danger);
+    color: #fff;
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
+    font-weight: 700;
+    box-shadow: 0 0 0 2px #fff;
+}
+
+.topbar .bell .dot:empty {
+    display: none;
+}
+
+.nav-dropdown {
+    position: relative;
+}
+
+.nav-dropdown > a {
+    cursor: pointer;
+}
+
+.nav-dropdown-menu {
+    position: absolute;
+    top: 42px;
+    left: 0;
+    min-width: 170px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-lg);
+    padding: 6px;
+    display: none;
+    z-index: 300;
+}
+
+.nav-dropdown.open .nav-dropdown-menu {
+    display: block;
+}
+
+.nav-dropdown-menu a {
+    display: block;
+    padding: 8px 12px;
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 13px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.nav-dropdown-menu a:hover,
+.nav-dropdown-menu a.active {
+    background: var(--primary-light);
+    color: var(--primary);
+    text-decoration: none;
+}
+
+/* ---------------- 页面头 ---------------- */
+.page-head .actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+/* ---------------- 筛选条 ---------------- */
+.filter-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px 20px;
+    margin-bottom: 18px;
+}
+
+.filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px 14px;
+    align-items: end;
+}
+
+.filter-grid .field {
+    margin-bottom: 0;
+}
+
+.filter-grid .field label {
+    font-size: 12.5px;
+}
+
+.filter-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.filter-actions .spacer {
+    flex: 1;
+}
+
+.filter-summary {
+    font-size: 12.5px;
+    color: var(--text-light);
+}
+
+/* ---------------- 分页 ---------------- */
+.pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    font-size: 13px;
+    color: var(--text-light);
+}
+
+.pager .pages {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.pager button {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: .16s;
+}
+
+.pager button:hover:not(:disabled) {
+    border-color: #c9dcff;
+    color: var(--primary);
+}
+
+.pager button.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+    font-weight: 600;
+}
+
+.pager button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.pager select {
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #fff;
+    padding: 0 8px;
+    font-family: inherit;
+    color: var(--text);
+}
+
+.pager .total b {
+    color: var(--text);
+}
+
+/* ---------------- 表格中的封面 ---------------- */
+.book-cell {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-width: 220px;
+}
+
+.thumb {
+    width: 42px;
+    height: 56px;
+    border-radius: 6px;
+    object-fit: cover;
+    background: linear-gradient(135deg, #eef4ff, #dbe7fb);
+    border: 1px solid var(--border);
+    flex: none;
+}
+
+.thumb.placeholder {
+    display: grid;
+    place-items: center;
+    color: #9db4d9;
+    font-size: 18px;
+}
+
+.thumb.lg {
+    width: 120px;
+    height: 160px;
+    border-radius: 10px;
+}
+
+.thumb.sm {
+    width: 30px;
+    height: 40px;
+}
+
+.book-cell .title {
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.4;
+}
+
+.book-cell .sub {
+    font-size: 12px;
+    color: var(--text-light);
+}
+
+/* ---------------- 借书页的图书卡片 ---------------- */
+.book-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 16px;
+}
+
+.book-card {
+    display: flex;
+    gap: 14px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: #fff;
+    transition: .18s;
+}
+
+.book-card:hover {
+    border-color: #c9dcff;
+    box-shadow: 0 12px 28px rgba(47, 111, 237, .12);
+    transform: translateY(-2px);
+}
+
+.book-card .thumb {
+    width: 86px;
+    height: 118px;
+    border-radius: 8px;
+}
+
+.book-card .info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.book-card .info h4 {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.book-card .info .meta {
+    font-size: 12px;
+    color: var(--text-light);
+}
+
+.book-card .info .foot {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+/* ---------------- 图片画廊 ---------------- */
+.gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 10px;
+}
+
+.gallery-item {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #f5f8fd;
+    aspect-ratio: 4 / 3;
+    cursor: zoom-in;
+}
+
+.gallery-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform .2s;
+}
+
+.gallery-item:hover img {
+    transform: scale(1.05);
+}
+
+.gallery-item .del {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(15, 23, 42, .62);
+    color: #fff;
+    font-size: 12px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+}
+
+.gallery-item .del:hover {
+    background: var(--danger);
+}
+
+.gallery-empty {
+    border: 1px dashed #d5dfee;
+    border-radius: 10px;
+    padding: 22px;
+    text-align: center;
+    color: #9aa7b8;
+    font-size: 13px;
+}
+
+.lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 800;
+    background: rgba(8, 15, 30, .82);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 30px;
+    cursor: zoom-out;
+}
+
+.lightbox img {
+    max-width: 92vw;
+    max-height: 88vh;
+    border-radius: 10px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, .5);
+}
+
+/* ---------------- 上传 ---------------- */
+.upload-row {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.upload-box {
+    flex: 1;
+    min-width: 200px;
+    border: 1px dashed #cbd8ea;
+    border-radius: 12px;
+    padding: 14px;
+    background: #fbfdff;
+    cursor: pointer;
+    transition: .16s;
+    text-align: center;
+}
+
+.upload-box:hover {
+    border-color: var(--primary);
+    background: var(--primary-light);
+}
+
+.upload-box .icon {
+    font-size: 22px;
+}
+
+.upload-box .hint {
+    font-size: 12px;
+    color: var(--text-light);
+    margin-top: 4px;
+}
+
+.upload-box input[type=file] {
+    display: none;
+}
+
+.upload-preview {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.upload-preview .item {
+    position: relative;
+    width: 84px;
+    height: 104px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: #f2f6fc;
+}
+
+.upload-preview .item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.upload-preview .item .del {
+    position: absolute;
+    right: 3px;
+    top: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(15, 23, 42, .65);
+    color: #fff;
+    cursor: pointer;
+    font-size: 11px;
+}
+
+/* ---------------- 消息中心 ---------------- */
+.msg-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.msg-item {
+    display: flex;
+    gap: 14px;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fff;
+    transition: .16s;
+}
+
+.msg-item.unread {
+    background: linear-gradient(100deg, #f2f7ff, #fff 60%);
+    border-color: #cfe0ff;
+}
+
+.msg-item:hover {
+    border-color: #c9dcff;
+}
+
+.msg-item .ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--primary-light);
+    display: grid;
+    place-items: center;
+    flex: none;
+    font-size: 18px;
+}
+
+.msg-item .body {
+    flex: 1;
+    min-width: 0;
+}
+
+.msg-item .body h4 {
+    margin: 0 0 3px;
+    font-size: 14px;
+}
+
+.msg-item .body p {
+    margin: 0;
+    color: var(--text-light);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.msg-item .meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    font-size: 12px;
+    color: #9aa7b8;
+    flex: none;
+}
+
+/* ---------------- 统计 ---------------- */
+.stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 14px;
+}
+
+.stat-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+}
+
+.stat-card .label {
+    color: var(--text-light);
+    font-size: 12.5px;
+}
+
+.stat-card .value {
+    font-size: 27px;
+    font-weight: 700;
+    margin-top: 2px;
+    letter-spacing: .5px;
+}
+
+.stat-card .value.blue {
+    color: var(--primary);
+}
+
+.stat-card .value.green {
+    color: var(--success);
+}
+
+.stat-card .value.orange {
+    color: var(--warning);
+}
+
+.stat-card .value.red {
+    color: var(--danger);
+}
+
+/* ---------------- 其它 ---------------- */
+[v-cloak] {
+    display: none !important;
+}
+
+.badge-purple {
+    background: #f1eafe;
+    color: #7c3aed;
+}
+
+.badge-cyan {
+    background: #e6f8fb;
+    color: #0e7490;
+}
+
+.modal.xl {
+    max-width: 980px;
+}
+
+.modal .section-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-light);
+    margin: 18px 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.modal .section-title:first-child {
+    margin-top: 0;
+}
+
+.detail-top {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+}
+
+.detail-top .info {
+    flex: 1;
+    min-width: 0;
+}
+
+.detail-cover {
+    width: 150px;
+    height: 200px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    background: linear-gradient(135deg, #eef4ff, #dbe7fb);
+    flex: none;
+}
+
+.detail-cover.placeholder {
+    display: grid;
+    place-items: center;
+    font-size: 40px;
+    color: #a9c0e4;
+}
+
+.grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+@media (max-width: 900px) {
+    .grid-3 {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .topbar {
+        padding: 0 14px;
+    }
+
+    .topbar .nav {
+        margin-left: 12px;
+    }
+}
+
+@media (max-width: 640px) {
+    .grid-3 {
+        grid-template-columns: 1fr;
+    }
+
+    .page {
+        padding: 16px 12px 50px;
+    }
+
+    .topbar .user span.name {
+        display: none;
+    }
+
+    .detail-top {
+        flex-direction: column;
+    }
+}
+
+/* 打印时隐藏操作 */
+@media print {
+    .filter-card, .pager, .actions {
+        display: none !important;
+    }
+}

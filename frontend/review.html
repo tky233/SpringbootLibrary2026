@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>审阅推荐图书 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="reviewApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>审阅推荐图书</h1>
+            <p class="sub">通过时补充图书类型、期限、库存并自动生成副本；驳回需要填写理由</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+        </div>
+    </div>
+
+    <div class="filter-card">
+        <div class="filter-grid">
+            <div class="field">
+                <label>状态</label>
+                <select class="input" v-model="query.status">
+                    <option value="">全部状态</option>
+                    <option value="待审核">待审核</option>
+                    <option value="已通过">已通过</option>
+                    <option value="已驳回">已驳回</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>关键字</label>
+                <input class="input" v-model.trim="query.keyword" placeholder="书名 / 推荐人"
+                       @keyup.enter="search(1)">
+            </div>
+        </div>
+        <div class="filter-actions">
+            <button class="btn btn-primary" @click="search(1)">查 询</button>
+            <button class="btn" @click="resetQuery">重 置</button>
+            <span class="spacer"></span>
+            <span class="filter-summary">共 {{ total }} 条推荐记录</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            推荐列表
+            <span class="hint">按提交时间倒序</span>
+        </div>
+        <div v-if="loading" class="loading">加载中...</div>
+        <div v-else-if="rows.length === 0" class="empty">
+            <span class="icon">✅</span>没有符合条件的推荐记录
+        </div>
+        <div v-else class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>书名</th>
+                    <th>作者</th>
+                    <th>出版社</th>
+                    <th>价格</th>
+                    <th>推荐人</th>
+                    <th>提交时间</th>
+                    <th>状态</th>
+                    <th>理由</th>
+                    <th style="width:130px">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="row in rows" :key="row.id">
+                    <td><b>{{ row.bookName }}</b></td>
+                    <td>{{ row.author || '—' }}</td>
+                    <td>{{ row.publisher || '—' }}</td>
+                    <td>{{ row.price === null ? '—' : '¥' + money(row.price) }}</td>
+                    <td>{{ row.userName }}（{{ row.userRole }}）</td>
+                    <td>{{ fmt(row.createTime) }}</td>
+                    <td><span class="badge" :class="statusBadge(row.status)">{{ row.status }}</span></td>
+                    <td class="muted" style="font-size:12.5px">{{ row.reason || '—' }}</td>
+                    <td class="actions">
+                        <template v-if="row.status === '待审核'">
+                            <button class="btn-link" @click="openApprove(row)">通过</button>
+                            <button class="btn-link" style="color:#dc2626" @click="openReject(row)">驳回</button>
+                        </template>
+                        <span v-else class="muted">已审阅</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+               @change="onPageChange"></pager>
+    </div>
+
+    <!-- 通过 -->
+    <div class="modal-mask" v-if="approveVisible" @click.self="approveVisible = false">
+        <div class="modal">
+            <div class="modal-head">
+                <h3>审阅通过 —— 《{{ current.bookName }}》</h3>
+                <button class="close" @click="approveVisible = false">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">通过后图书会加入图书列表，并按库存自动生成副本。</div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label>图书类型<span class="req">*</span></label>
+                        <input class="input" v-model.trim="approveForm.type" list="typeList" maxlength="10">
+                    </div>
+                    <div class="field">
+                        <label>还书期限（天）<span class="req">*</span></label>
+                        <input class="input" type="number" min="1" v-model.number="approveForm.days">
+                    </div>
+                    <div class="field">
+                        <label>入库库存（生成副本数）<span class="req">*</span></label>
+                        <input class="input" type="number" min="1" v-model.number="approveForm.stock">
+                    </div>
+                </div>
+                <datalist id="typeList">
+                    <option value="计算机"></option>
+                    <option value="文学"></option>
+                    <option value="历史"></option>
+                    <option value="经济"></option>
+                    <option value="哲学"></option>
+                    <option value="艺术"></option>
+                    <option value="教育"></option>
+                    <option value="编程语言"></option>
+                </datalist>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="approveVisible = false">取 消</button>
+                <button class="btn btn-primary" @click="approve" :disabled="submitting">确认通过</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 驳回 -->
+    <div class="modal-mask" v-if="rejectVisible" @click.self="rejectVisible = false">
+        <div class="modal">
+            <div class="modal-head">
+                <h3>驳回推荐 —— 《{{ current.bookName }}》</h3>
+                <button class="close" @click="rejectVisible = false">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="field">
+                    <label>驳回理由<span class="req">*</span></label>
+                    <textarea class="input" v-model.trim="rejectReason" maxlength="100"
+                              placeholder="请填写驳回理由，会通知推荐人"></textarea>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="rejectVisible = false">取 消</button>
+                <button class="btn btn-danger" @click="reject" :disabled="submitting">确认驳回</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {reactive, ref, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const query = reactive({status: '待审核', keyword: ''});
+            const rows = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const loading = ref(false);
+            const submitting = ref(false);
+
+            const approveVisible = ref(false);
+            const approveForm = reactive({type: '', days: 30, stock: 1});
+            const rejectVisible = ref(false);
+            const rejectReason = ref('');
+            const current = ref({});
+
+            function search(page) {
+                pageNum.value = page || 1;
+                loading.value = true;
+                getApi('recommendations/page', {
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value,
+                    status: query.status,
+                    keyword: query.keyword
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function resetQuery() {
+                Object.assign(query, {status: '待审核', keyword: ''});
+                search(1);
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                search(page);
+            }
+
+            function openApprove(row) {
+                current.value = row;
+                Object.assign(approveForm, {type: '', days: 30, stock: 1});
+                approveVisible.value = true;
+            }
+
+            function approve() {
+                if (!approveForm.type) {
+                    toast('请填写图书类型', false);
+                    return;
+                }
+                if (!approveForm.days || approveForm.days <= 0) {
+                    toast('还书期限必须大于 0', false);
+                    return;
+                }
+                if (!approveForm.stock || approveForm.stock < 1) {
+                    toast('库存必须大于 0', false);
+                    return;
+                }
+                submitting.value = true;
+                postApi('recommendations/' + current.value.id + '/approve', approveForm).then(function (res) {
+                    toast(res.msg || '审阅通过', true);
+                    approveVisible.value = false;
+                    search(pageNum.value);
+                }).finally(function () {
+                    submitting.value = false;
+                });
+            }
+
+            function openReject(row) {
+                current.value = row;
+                rejectReason.value = '';
+                rejectVisible.value = true;
+            }
+
+            function reject() {
+                if (!rejectReason.value) {
+                    toast('请填写驳回理由', false);
+                    return;
+                }
+                submitting.value = true;
+                postApi('recommendations/' + current.value.id + '/reject', {reason: rejectReason.value})
+                    .then(function (res) {
+                        toast(res.msg || '已驳回', true);
+                        rejectVisible.value = false;
+                        search(pageNum.value);
+                    }).finally(function () {
+                        submitting.value = false;
+                    });
+            }
+
+            onMounted(function () {
+                initPage({active: 'review', permission: 'review'}).then(function () {
+                    search(1);
+                }).catch(function () {
+                });
+            });
+
+            return {
+                query, rows, total, pageNum, pageSize, pages, loading, submitting,
+                approveVisible, approveForm, rejectVisible, rejectReason, current,
+                search, resetQuery, onPageChange, openApprove, approve, openReject, reject,
+                fmt, money, statusBadge
+            };
+        }
+    }).mount('#reviewApp');
+</script>
+</body>
+</html>

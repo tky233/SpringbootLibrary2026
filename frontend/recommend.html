@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>推荐图书 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="recommendApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>推荐图书</h1>
+            <p class="sub">推荐图书馆没有的图书；如果图书馆已有同名图书，会直接返回该书信息</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+        </div>
+    </div>
+
+    <div class="grid-2">
+        <div class="card">
+            <div class="card-title">填写推荐信息</div>
+            <div class="alert alert-info">
+                提交后由管理员审阅：通过后自动加入图书列表（可补充类型、期限、库存并生成副本），驳回时会填写理由。
+            </div>
+            <div v-if="resultMessage" class="alert" :class="resultExists ? 'alert-info' : 'alert-ok'">
+                {{ resultMessage }}
+            </div>
+            <div class="form-grid">
+                <div class="field">
+                    <label>书名<span class="req">*</span></label>
+                    <input class="input" v-model.trim="form.bookName" maxlength="20">
+                </div>
+                <div class="field">
+                    <label>作者</label>
+                    <input class="input" v-model.trim="form.author" maxlength="20">
+                </div>
+                <div class="field">
+                    <label>出版社</label>
+                    <input class="input" v-model.trim="form.publisher" maxlength="25">
+                </div>
+                <div class="field">
+                    <label>价格（元）</label>
+                    <input class="input" type="number" min="0" step="0.01" v-model.number="form.price">
+                </div>
+            </div>
+            <button class="btn btn-primary" @click="submit" :disabled="submitting">
+                {{ submitting ? '提交中...' : '提交推荐' }}
+            </button>
+        </div>
+
+        <div class="card">
+            <div class="card-title">推荐说明</div>
+            <div class="detail-grid">
+                <div class="k">推荐人</div>
+                <div class="v">{{ me.name }}（{{ me.role }}）</div>
+                <div class="k">已有图书</div>
+                <div class="v">图书馆已有同名图书时不会重复推荐，会显示该书当前库存与位置信息</div>
+                <div class="k">审阅流程</div>
+                <div class="v">待审核 → 已通过 / 已驳回；审阅结果会以站内消息通知你</div>
+                <div class="k">入库规则</div>
+                <div class="v">通过时管理员补充类型、期限、库存，系统按库存自动生成副本</div>
+            </div>
+            <div class="section-title" style="margin-top:22px">我的推荐记录</div>
+            <div v-if="loading" class="loading" style="padding:20px">加载中...</div>
+            <div v-else-if="rows.length === 0" class="empty" style="padding:22px">还没有推荐记录</div>
+            <div v-else class="list-panel">
+                <div class="item" v-for="row in rows" :key="row.id">
+                    <div class="grow">
+                        <div><b>{{ row.bookName }}</b> <span class="muted">{{ row.author }}</span></div>
+                        <div class="muted" style="font-size:12px">
+                            {{ fmt(row.createTime) }}
+                            <span v-if="row.reason">· 理由：{{ row.reason }}</span>
+                        </div>
+                    </div>
+                    <span class="badge" :class="statusBadge(row.status)">{{ row.status }}</span>
+                </div>
+            </div>
+            <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+                   @change="onPageChange"></pager>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {reactive, ref, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const me = ref({});
+            const form = reactive({bookName: '', author: '', publisher: '', price: 0});
+            const submitting = ref(false);
+            const resultMessage = ref('');
+            const resultExists = ref(false);
+            const rows = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const loading = ref(false);
+
+            function loadMine(page) {
+                pageNum.value = page || 1;
+                loading.value = true;
+                getApi('recommendations/mine', {
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                loadMine(page);
+            }
+
+            function submit() {
+                if (!form.bookName) {
+                    toast('请输入书名', false);
+                    return;
+                }
+                submitting.value = true;
+                postApi('recommendations', form).then(function (res) {
+                    resultMessage.value = res.msg || '操作成功';
+                    resultExists.value = !!(res.data && res.data.exists);
+                    toast(resultMessage.value, true);
+                    if (!resultExists.value) {
+                        form.bookName = '';
+                        form.author = '';
+                        form.publisher = '';
+                        form.price = 0;
+                        loadMine(1);
+                    }
+                }).finally(function () {
+                    submitting.value = false;
+                });
+            }
+
+            onMounted(function () {
+                initPage({active: 'recommend', permission: 'recommend'}).then(function (user) {
+                    me.value = user;
+                    loadMine(1);
+                }).catch(function () {
+                });
+            });
+
+            return {
+                me, form, submitting, resultMessage, resultExists,
+                rows, total, pageNum, pageSize, pages, loading,
+                loadMine, onPageChange, submit, fmt, statusBadge
+            };
+        }
+    }).mount('#recommendApp');
+</script>
+</body>
+</html>

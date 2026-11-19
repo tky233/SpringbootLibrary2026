@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>借阅记录查询 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="loanQueryApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>借阅记录查询</h1>
+            <p class="sub">关键字、状态、是否超期、借阅日期范围多条件组合查询，服务端分页默认 10 条</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+        </div>
+    </div>
+
+    <div class="filter-card">
+        <div class="filter-grid">
+            <div class="field">
+                <label>关键字</label>
+                <input class="input" v-model.trim="query.keyword" placeholder="用户名 / 书名"
+                       @keyup.enter="search(1)">
+            </div>
+            <div class="field">
+                <label>状态</label>
+                <select class="input" v-model="query.status">
+                    <option value="">全部状态</option>
+                    <option value="未还">未还</option>
+                    <option value="已还">已还</option>
+                    <option value="超期">超期</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>只查超期</label>
+                <label class="row" style="gap:6px;font-size:13px;color:#64748b;height:40px">
+                    <input type="checkbox" v-model="query.overdue"> 仅显示已超期记录
+                </label>
+            </div>
+            <div class="field">
+                <label>借阅日期从</label>
+                <input class="input" type="date" v-model="query.startDate">
+            </div>
+            <div class="field">
+                <label>借阅日期到</label>
+                <input class="input" type="date" v-model="query.endDate">
+            </div>
+        </div>
+        <div class="filter-actions">
+            <button class="btn btn-primary" @click="search(1)">查 询</button>
+            <button class="btn" @click="resetQuery">重 置</button>
+            <span class="spacer"></span>
+            <span class="filter-summary">共 {{ total }} 条，按借阅时间倒序</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">
+            借阅记录
+            <span class="hint">超期 = 未还且已过应还日期</span>
+        </div>
+        <div v-if="loading" class="loading">加载中...</div>
+        <div v-else-if="rows.length === 0" class="empty">
+            <span class="icon">📋</span>没有符合条件的借阅记录
+        </div>
+        <div v-else class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>读者</th>
+                    <th>角色 / 专业</th>
+                    <th>图书</th>
+                    <th>副本 ID</th>
+                    <th>借书日期</th>
+                    <th>应还日期</th>
+                    <th>还书日期</th>
+                    <th>状态</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="loan in rows" :key="loan.id">
+                    <td><b>{{ loan.userName }}</b></td>
+                    <td>
+                        <span class="badge" :class="roleBadge(loan.userRole)">{{ loan.userRole }}</span>
+                        <span class="muted" style="font-size:12px"> {{ loan.userMajor }}</span>
+                    </td>
+                    <td>{{ loan.title }}</td>
+                    <td class="mono">{{ shortId(loan.copyId) }}</td>
+                    <td>{{ fmt(loan.borrowDate) }}</td>
+                    <td>{{ fmt(loan.dueDate) }}</td>
+                    <td>{{ fmt(loan.returnDate) }}</td>
+                    <td><span class="badge" :class="statusBadge(loan.statusText)">{{ loan.statusText }}</span></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <pager :page="pageNum" :size="pageSize" :total="total" :pages="pages"
+               @change="onPageChange"></pager>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script>
+    const {reactive, ref, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const query = reactive({keyword: '', status: '', overdue: false, startDate: '', endDate: ''});
+            const rows = ref([]);
+            const total = ref(0);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const pages = ref(0);
+            const loading = ref(false);
+
+            function search(page) {
+                pageNum.value = page || 1;
+                loading.value = true;
+                getApi('loans/page', {
+                    keyword: query.keyword,
+                    status: query.status,
+                    overdue: query.overdue ? 'true' : undefined,
+                    startDate: query.startDate,
+                    endDate: query.endDate,
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value
+                }).then(function (res) {
+                    rows.value = res.data.list;
+                    total.value = res.data.total;
+                    pages.value = res.data.pages;
+                }).catch(function () {
+                    rows.value = [];
+                    total.value = 0;
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function resetQuery() {
+                Object.assign(query, {keyword: '', status: '', overdue: false, startDate: '', endDate: ''});
+                search(1);
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                search(page);
+            }
+
+            onMounted(function () {
+                initPage({active: 'loanQuery', permission: 'loan:query'}).then(function () {
+                    search(1);
+                }).catch(function () {
+                });
+            });
+
+            return {
+                query, rows, total, pageNum, pageSize, pages, loading,
+                search, resetQuery, onPageChange,
+                fmt, shortId, roleBadge, statusBadge
+            };
+        }
+    }).mount('#loanQueryApp');
+</script>
+</body>
+</html>
