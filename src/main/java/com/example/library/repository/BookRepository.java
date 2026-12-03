@@ -30,4 +30,14 @@ public interface BookRepository extends JpaRepository<Book, String>, JpaSpecific
 
     @Query("select b.status, count(b) from Book b group by b.status")
     List<Object[]> countGroupByStatus();
+
+    /** 全部作者（自然语言查询时用于识别「某某的书」） */
+    @Query("select distinct b.author from Book b where b.author is not null and b.author <> '' order by b.author")
+    List<String> findDistinctAuthors();
+
+    /** 未废弃的全部图书（语义检索候选集） */
+    List<Book> findByStatusNot(String status);
+
+    /** 按类型查询未废弃图书 */
+    List<Book> findByTypeAndStatusNot(String type, String status);
 }

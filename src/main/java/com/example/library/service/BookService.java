@@ -42,6 +42,7 @@ public class BookService {
     private final ReservationRepository reservationRepository;
     private final FileStorageService fileStorageService;
     private final ReservationService reservationService;
+    private final com.example.library.ai.BookSemanticService bookSemanticService;
 
     public BookService(BookRepository bookRepository,
                        BookCopyRepository bookCopyRepository,
@@ -49,7 +50,8 @@ public class BookService {
                        LoanRepository loanRepository,
                        ReservationRepository reservationRepository,
                        FileStorageService fileStorageService,
-                       ReservationService reservationService) {
+                       ReservationService reservationService,
+                       com.example.library.ai.BookSemanticService bookSemanticService) {
         this.bookRepository = bookRepository;
         this.bookCopyRepository = bookCopyRepository;
         this.attachmentRepository = attachmentRepository;
@@ -57,6 +59,7 @@ public class BookService {
         this.reservationRepository = reservationRepository;
         this.fileStorageService = fileStorageService;
         this.reservationService = reservationService;
+        this.bookSemanticService = bookSemanticService;
     }
 
     /** 图书分页 + 多条件组合查询 */
@@ -150,6 +153,8 @@ public class BookService {
             bookCopyRepository.save(copy);
         }
         saveAttachments(book.getId(), cover, images);
+        // 作业四：入库后异步生成语义向量（若标签为空还会按规则补标签与书架位置）
+        bookSemanticService.scheduleIndex(book.getId());
         return detail(book.getId());
     }
 
@@ -191,6 +196,8 @@ public class BookService {
                 }
             }
         }
+        // 作业四：图书信息变化后重建语义索引，保证智能搜索与 AI 助手拿到的是最新数据
+        bookSemanticService.scheduleIndex(bookId);
         return detail(bookId);
     }
 
@@ -313,6 +320,11 @@ public class BookService {
         book.setDays(form.getDays());
         book.setPrice(form.getPrice() == null ? 0D : form.getPrice());
         book.setIntroduction(form.getIntroduction() == null ? null : form.getIntroduction().trim());
+        // 作业四：标签可由「AI 智能分类」按钮自动填充，位置留空时按类型推导书架
+        book.setTags(hasText(form.getTags()) ? form.getTags().trim() : null);
+        book.setLocation(hasText(form.getLocation())
+                ? form.getLocation().trim()
+                : com.example.library.ai.LibraryTaxonomy.shelfOf(form.getType().trim(), form.getTags()));
     }
 
     private void saveAttachments(String bookId, MultipartFile cover, MultipartFile[] images) {
@@ -401,9 +413,27 @@ public class BookService {
         map.put("stock", book.getStock());
         map.put("status", book.getStatus());
         map.put("introduction", book.getIntroduction());
+        map.put("tags", book.getTags());
+        map.put("tagList", splitTags(book.getTags()));
+        map.put("location", book.getLocation() == null || book.getLocation().isBlank()
+                ? com.example.library.ai.LibraryTaxonomy.shelfOf(book.getType(), book.getTags()) : book.getLocation());
         map.put("createTime", book.getCreateTime());
         map.put("updateTime", book.getUpdateTime());
         return map;
+    }
+
+    /** 标签字符串 -> 列表（前端用 chip 展示） */
+    private List<String> splitTags(String tags) {
+        if (!hasText(tags)) {
+            return List.of();
+        }
+        List<String> list = new ArrayList<>();
+        for (String tag : tags.split("[\\s,，]+")) {
+            if (!tag.isBlank() && !list.contains(tag)) {
+                list.add(tag);
+            }
+        }
+        return list;
     }
 
     private List<Map<String, Object>> copyMaps(String bookId) {

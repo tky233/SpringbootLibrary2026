@@ -12,8 +12,11 @@ import java.util.List;
 /**
  * 图书实体（对应数据库 book 表）
  *
- * 不映射数据库中预留的 embedding / tags 列（与业务无关），
- * 其余列与作业二的实体保持一致。
+ * 作业四（引入大模型）在原有列基础上使用三列：
+ *  - tags：AI 自动生成的分类标签；
+ *  - location：图书存放位置（书架），供 AI 助手回答「书在哪」；
+ *  - embedding：图书语义向量，用于自然语言智能搜索。
+ * 这三列由 schema.sql 中的可重复执行 DDL 自动补齐，原有列与数据不受影响。
  */
 @Entity
 @Table(name = "book")
@@ -56,6 +59,19 @@ public class Book extends Base {
     /** 图书简介 */
     @Column(name = "introduction", length = 512)
     private String introduction;
+
+    /** AI 自动生成的标签（空格分隔，如「计算机 入门 Python 实战」） */
+    @Column(name = "tags", length = 500)
+    private String tags;
+
+    /** 存放位置（书架），如「3F A 区 · A05 编程语言书架」 */
+    @Column(name = "location", length = 80)
+    private String location;
+
+    /** 语义向量：{space}|{v1},{v2}... 仅在服务端使用，不返回前端 */
+    @JsonIgnore
+    @Column(name = "embedding", columnDefinition = "TEXT")
+    private String embedding;
 
     /** 副本集合：仅用于领域模型，不参与 JSON 输出 */
     @OneToMany(mappedBy = "book", fetch = FetchType.LAZY)
@@ -132,6 +148,30 @@ public class Book extends Base {
 
     public void setIntroduction(String introduction) {
         this.introduction = introduction;
+    }
+
+    public String getTags() {
+        return tags;
+    }
+
+    public void setTags(String tags) {
+        this.tags = tags;
+    }
+
+    public String getLocation() {
+        return location;
+    }
+
+    public void setLocation(String location) {
+        this.location = location;
+    }
+
+    public String getEmbedding() {
+        return embedding;
+    }
+
+    public void setEmbedding(String embedding) {
+        this.embedding = embedding;
     }
 
     public List<BookCopy> getBookCopies() {

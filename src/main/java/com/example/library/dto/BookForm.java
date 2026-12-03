@@ -27,6 +27,12 @@ public class BookForm {
 
     private String introduction;
 
+    /** AI 生成的标签（空格或逗号分隔，可由「AI 智能分类」按钮自动填充） */
+    private String tags;
+
+    /** 存放位置（书架）；留空时按图书类型自动推导 */
+    private String location;
+
     public String getTitle() {
         return title;
     }
@@ -89,5 +95,21 @@ public class BookForm {
 
     public void setIntroduction(String introduction) {
         this.introduction = introduction;
+    }
+
+    public String getTags() {
+        return tags;
+    }
+
+    public void setTags(String tags) {
+        this.tags = tags;
+    }
+
+    public String getLocation() {
+        return location;
+    }
+
+    public void setLocation(String location) {
+        this.location = location;
     }
 }
