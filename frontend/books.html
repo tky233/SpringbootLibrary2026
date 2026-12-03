@@ -6,6 +6,7 @@
     <title>图书管理 · SpringbootLibrary2026</title>
     <link rel="stylesheet" href="css/app.css">
     <link rel="stylesheet" href="css/extra.css">
+    <link rel="stylesheet" href="css/ai.css">
 </head>
 <body>
 <div id="appTopbar"></div>
@@ -69,7 +70,7 @@
             <span class="icon">📚</span>没有符合条件的图书
         </div>
         <div v-else class="table-wrap">
-            <table class="table">
+            <table class="table" style="min-width:1180px">
                 <thead>
                 <tr>
                     <th>图书</th>
@@ -80,6 +81,7 @@
                     <th>库存</th>
                     <th>已借出</th>
                     <th>状态</th>
+                    <th>AI 标签 / 位置</th>
                     <th style="width:190px">操作</th>
                 </tr>
                 </thead>
@@ -107,6 +109,18 @@
                     <td><b>{{ book.stock }}</b> / {{ book.copyCount }}</td>
                     <td>{{ book.borrowedCount }}</td>
                     <td><span class="badge" :class="statusBadge(book.status)">{{ book.status }}</span></td>
+                    <td style="min-width:190px">
+                        <div v-if="book.tagList && book.tagList.length" style="white-space:nowrap">
+                            <span class="tag-chip" v-for="tag in book.tagList.slice(0, 3)" :key="tag"
+                                  style="font-size:11px;padding:1px 7px">{{ tag }}</span>
+                            <span class="tag-chip gray" v-if="book.tagList.length > 3"
+                                  style="font-size:11px;padding:1px 7px">+{{ book.tagList.length - 3 }}</span>
+                        </div>
+                        <div v-else class="muted" style="font-size:12px">—</div>
+                        <div class="location-text" style="font-size:12px;margin-top:2px;line-height:1.5">
+                            📍 {{ book.location }}
+                        </div>
+                    </td>
                     <td class="actions">
                         <button class="btn-link" @click="openDetail(book.id)">详情</button>
                         <button class="btn-link" v-if="has('book:edit') && book.status === '正常'"
@@ -170,6 +184,36 @@
                         <label>图书简介</label>
                         <input class="input" v-model.trim="addForm.introduction" maxlength="200">
                     </div>
+                    <div class="field">
+                        <label>标签（AI 可自动生成）</label>
+                        <input class="input" v-model.trim="addForm.tags" maxlength="200"
+                               placeholder="如 计算机 入门 Python 实战">
+                    </div>
+                    <div class="field">
+                        <label>存放位置（留空按类型自动推导）</label>
+                        <input class="input" v-model.trim="addForm.location" maxlength="60"
+                               placeholder="如 3F A 区 · A05 编程语言与开发实践书架">
+                    </div>
+                </div>
+
+                <div class="section-title">AI 智能分类与标签</div>
+                <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+                    <button class="btn btn-primary btn-sm" type="button" :disabled="classifying" @click="runClassify('add')">
+                        {{ classifying ? 'AI 识别中…' : '🤖 AI 智能分类与打标签' }}
+                    </button>
+                    <span class="hint">按书名、作者、出版社、简介自动判断类型、生成标签并给出书架位置</span>
+                </div>
+                <div class="alert alert-info" v-if="classifyResult" style="margin-top:10px;line-height:1.9;display:block">
+                    <b>AI 建议：</b>
+                    分类 <span class="badge badge-blue">{{ classifyResult.type }}</span>
+                    　置信度 {{ Math.round((classifyResult.confidence || 0) * 100) }}%
+                    　来源：{{ classifyResult.source }}
+                    <div style="margin-top:6px">标签：
+                        <span class="tag-chip" v-for="tag in (classifyResult.tags || [])" :key="tag">{{ tag }}</span>
+                    </div>
+                    <div style="margin-top:4px">书架位置：<span class="location-text">{{ classifyResult.location }}</span></div>
+                    <div style="margin-top:4px;color:#64748b">判断依据：{{ classifyResult.reason }}</div>
+                    <div style="margin-top:4px;color:#64748b" v-if="classifyResult.summary">推荐语：{{ classifyResult.summary }}</div>
                 </div>
 
                 <div class="section-title">图书封面</div>
@@ -258,6 +302,33 @@
                         <label>图书简介</label>
                         <textarea class="input" v-model.trim="editForm.introduction" maxlength="200"></textarea>
                     </div>
+                    <div class="field">
+                        <label>标签（AI 可自动生成）</label>
+                        <input class="input" v-model.trim="editForm.tags" maxlength="200">
+                    </div>
+                    <div class="field">
+                        <label>存放位置</label>
+                        <input class="input" v-model.trim="editForm.location" maxlength="60">
+                    </div>
+                </div>
+
+                <div class="section-title">AI 智能分类与标签</div>
+                <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+                    <button class="btn btn-primary btn-sm" type="button" :disabled="classifying" @click="runClassify('edit')">
+                        {{ classifying ? 'AI 识别中…' : '🤖 AI 重新分类并生成标签' }}
+                    </button>
+                    <span class="hint">修改后点击保存即可生效；后台会同步重建这本书的语义索引</span>
+                </div>
+                <div class="alert alert-info" v-if="classifyResult" style="margin-top:10px;line-height:1.9;display:block">
+                    <b>AI 建议：</b>
+                    分类 <span class="badge badge-blue">{{ classifyResult.type }}</span>
+                    　置信度 {{ Math.round((classifyResult.confidence || 0) * 100) }}%
+                    　来源：{{ classifyResult.source }}
+                    <div style="margin-top:6px">标签：
+                        <span class="tag-chip" v-for="tag in (classifyResult.tags || [])" :key="tag">{{ tag }}</span>
+                    </div>
+                    <div style="margin-top:4px">书架位置：<span class="location-text">{{ classifyResult.location }}</span></div>
+                    <div style="margin-top:4px;color:#64748b">判断依据：{{ classifyResult.reason }}</div>
                 </div>
 
                 <div class="section-title">当前封面</div>
@@ -345,6 +416,13 @@
                             <div class="v">¥{{ money(detail.price) }}</div>
                             <div class="k">还书期限</div>
                             <div class="v">{{ detail.days }} 天</div>
+                            <div class="k">存放位置</div>
+                            <div class="v location-text">{{ detail.location }}</div>
+                            <div class="k">AI 标签</div>
+                            <div class="v">
+                                <span class="tag-chip" v-for="tag in (detail.tagList || [])" :key="tag">{{ tag }}</span>
+                                <span v-if="!(detail.tagList || []).length">—</span>
+                            </div>
                             <div class="k">副本</div>
                             <div class="v">共 {{ detail.copyCount }} 本，已借出 {{ detail.borrowedCount }} 本</div>
                             <div class="k">预约</div>
@@ -471,6 +549,7 @@
 <script src="lib/jquery.min.js"></script>
 <script src="js/config.js"></script>
 <script src="js/common.js"></script>
+<script src="js/ai-assistant.js"></script>
 <script>
     const {reactive, ref, onMounted, onBeforeUnmount} = Vue;
 
@@ -494,17 +573,22 @@
             const addVisible = ref(false);
             const addForm = reactive({
                 title: '', author: '', type: '', publisher: '',
-                days: 7, price: 0, stock: 1, introduction: ''
+                days: 7, price: 0, stock: 1, introduction: '', tags: '', location: ''
             });
             const addCoverFile = ref(null);
             const addCoverPreview = ref('');
             const addImageFiles = ref([]);
             const addImagePreviews = ref([]);
 
+            /* ---- AI 自动分类（作业四 · 功能二） ---- */
+            const classifying = ref(false);
+            const classifyResult = ref(null);
+
             const editVisible = ref(false);
             const editForm = reactive({
                 id: '', title: '', author: '', type: '', publisher: '',
                 days: 7, price: 0, stock: 0, status: '', introduction: '',
+                tags: '', location: '',
                 coverUrl: '', coverId: '', images: []
             });
             const editCoverFile = ref(null);
@@ -603,10 +687,48 @@
             function openAdd() {
                 Object.assign(addForm, {
                     title: '', author: '', type: '', publisher: '',
-                    days: 7, price: 0, stock: 1, introduction: ''
+                    days: 7, price: 0, stock: 1, introduction: '', tags: '', location: ''
                 });
+                classifyResult.value = null;
                 clearAddPreviews();
                 addVisible.value = true;
+            }
+
+            /**
+             * 调用后端大模型，为正在录入的图书生成「分类 + 标签 + 书架位置」
+             * @param {string} target add / edit
+             */
+            function runClassify(target) {
+                const form = target === 'edit' ? editForm : addForm;
+                if (!form.title) {
+                    toast('请先填写书名，AI 才能判断分类', false);
+                    return;
+                }
+                classifying.value = true;
+                classifyResult.value = null;
+                postApi('ai/classify', {
+                    title: form.title,
+                    author: form.author,
+                    publisher: form.publisher,
+                    introduction: form.introduction
+                }, AI_TIMEOUT).then(function (res) {
+                    const data = res.data || {};
+                    classifyResult.value = data;
+                    if (data.type) {
+                        form.type = data.type;
+                    }
+                    if (data.tagsText) {
+                        form.tags = data.tagsText;
+                    }
+                    if (data.location) {
+                        form.location = data.location;
+                    }
+                    toast(res.msg || 'AI 已生成分类与标签', true);
+                }).catch(function () {
+                    // 拦截器已提示
+                }).finally(function () {
+                    classifying.value = false;
+                });
             }
 
             function closeAdd() {
@@ -652,6 +774,8 @@
                 fd.append('days', form.days);
                 fd.append('price', form.price);
                 fd.append('introduction', form.introduction || '');
+                fd.append('tags', form.tags || '');
+                fd.append('location', form.location || '');
                 return fd;
             }
 
@@ -709,6 +833,8 @@
                         stock: data.stock,
                         status: data.status,
                         introduction: data.introduction || '',
+                        tags: data.tags || '',
+                        location: data.location || '',
                         coverUrl: data.coverUrl || '',
                         coverId: data.coverId || '',
                         images: data.images || []
@@ -717,6 +843,7 @@
             }
 
             function openEdit(book) {
+                classifyResult.value = null;
                 clearEditPreviews();
                 loadEditDetail(book.id).then(function () {
                     editVisible.value = true;
@@ -871,6 +998,7 @@
                 addVisible, addForm, addCoverPreview, addImagePreviews,
                 editVisible, editForm, editCoverPreview, editImagePreviews,
                 detailVisible, detail, copyVisible, copyData,
+                classifying, classifyResult, runClassify,
                 search, resetQuery, onPageChange, openAdd, closeAdd, onAddCover, clearAddCover,
                 onAddImages, removeAddImage, submitAdd, openEdit, closeEdit, onEditCover, clearEditCover,
                 onEditImages, removeEditImage, deleteExistingImage, submitEdit,

@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 智能搜索 · SpringbootLibrary2026</title>
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/extra.css">
+    <link rel="stylesheet" href="css/ai.css">
+</head>
+<body>
+<div id="appTopbar"></div>
+
+<div class="page" id="aiSearchApp" v-cloak>
+    <div class="page-head">
+        <div>
+            <h1>AI 智能搜索</h1>
+            <p class="sub">用一句自然语言描述需求，系统理解语义后返回精准图书列表（作业四 · 功能一）</p>
+        </div>
+        <div class="actions">
+            <a class="btn" href="home.html">返回首页</a>
+            <button class="btn" type="button" @click="askAssistant">问 AI 助手</button>
+        </div>
+    </div>
+
+    <div class="ai-hero">
+        <h1>🤖 图书语义搜索</h1>
+        <p>
+            不用记书名、不用记作者，直接说出你的需求即可。例如
+            <b>“适合初学者的 Python 书籍”</b>，系统会理解「初学者 = 入门级」、
+            「Python = 编程语言」，再综合书名、简介、标签与馆藏位置给出匹配结果。
+        </p>
+        <div class="ai-search-box">
+            <input v-model.trim="query" @keyup.enter="doSearch(1)" maxlength="120"
+                   placeholder="试试：适合初学者的 Python 书籍 / 想学算法和数据结构 / 经典小说 / 考研英语资料">
+            <button class="go" type="button" @click="doSearch(1)" :disabled="loading">
+                {{ loading ? '搜索中…' : 'AI 搜索' }}
+            </button>
+        </div>
+        <div class="ai-examples">
+            <span>试试：</span>
+            <button type="button" v-for="item in examples" :key="item"
+                    @click="searchExample(item)">{{ item }}</button>
+            <span style="margin-left:auto;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="onlyAvailable" v-model="availableOnly" @change="doSearch(1)">
+                <label for="onlyAvailable">只看有可借副本</label>
+            </span>
+        </div>
+    </div>
+
+    <div class="ai-understanding" v-if="result">
+        <span><span class="k">AI 理解：</span>{{ result.understanding }}</span>
+        <span><span class="k">匹配：</span><b>{{ result.total }}</b> 本</span>
+        <span><span class="k">相关度门槛：</span>{{ result.threshold }}</span>
+        <span><span class="k">耗时：</span>{{ result.costMs }} ms</span>
+        <span class="ai-mode-chip" :class="{off: !result.usedAi}">{{ result.mode }}</span>
+    </div>
+
+    <div class="ai-answer-card" v-if="result && result.answer">
+        <div class="ico">🤖</div>
+        <div class="body">
+            <h4>AI 推荐摘要</h4>
+            <p>{{ result.answer }}</p>
+        </div>
+    </div>
+
+    <div class="card" v-if="result">
+        <div class="card-title">
+            搜索结果
+            <span class="hint">相关度 = 向量语义相似度 + 关键词覆盖 + 类型/难度/库存加权</span>
+        </div>
+
+        <div v-if="loading" class="loading">AI 正在理解你的需求…</div>
+        <div v-else-if="result.list.length === 0" class="ai-empty">
+            <span class="icon">🔍</span>
+            没有找到与「{{ result.query }}」相关的馆藏图书。<br>
+            可以换一种说法（例如「适合初学者的 Python 书籍」），或到 1F 服务台请工作人员协助查找。
+        </div>
+        <div v-else>
+            <div class="ai-result" v-for="book in result.list" :key="book.id">
+                <div class="cover">
+                    <img v-if="book.coverUrl" :src="imageUrl(book.coverUrl)" :alt="book.title">
+                    <span v-else>📕</span>
+                </div>
+                <div class="main">
+                    <h3>
+                        {{ book.title }}
+                        <a href="javascript:void(0)" style="font-size:12px;margin-left:8px"
+                           @click="openDetail(book)">查看详情 →</a>
+                    </h3>
+                    <div class="sub">
+                        {{ book.author }} · {{ book.publisher }} ·
+                        <span class="badge badge-blue">{{ book.type }}</span>
+                        <span class="badge" :class="statusBadge(book.status)" style="margin-left:4px">{{ book.status }}</span>
+                        <span class="badge" :class="book.stock > 0 ? 'badge-green' : 'badge-orange'" style="margin-left:4px">
+                            可借 {{ book.stock }} / {{ book.copyCount }}
+                        </span>
+                    </div>
+                    <div class="sub">
+                        <span class="location-text">📍 {{ book.location }}</span>
+                        <span style="margin-left:10px">借阅期限 {{ book.days }} 天</span>
+                        <span style="margin-left:10px">¥{{ money(book.price) }}</span>
+                    </div>
+                    <div v-if="book.tagList && book.tagList.length" style="margin-top:4px">
+                        <span class="tag-chip" v-for="tag in book.tagList" :key="tag">{{ tag }}</span>
+                    </div>
+                    <div class="reasons" v-if="book.reasons && book.reasons.length">
+                        <span v-for="(reason, index) in book.reasons" :key="index">✓ {{ reason }}</span>
+                    </div>
+                </div>
+                <div class="score">
+                    <div class="num">{{ book.scorePercent }}<span style="font-size:12px">%</span></div>
+                    <div class="lbl">匹配度</div>
+                    <div class="ai-score-bar"><i :style="{width: book.scorePercent + '%'}"></i></div>
+                </div>
+            </div>
+
+            <pager :page="pageNum" :size="pageSize" :total="result.total" :pages="result.pages"
+                   @change="onPageChange"></pager>
+        </div>
+    </div>
+
+    <div class="card" v-if="!result">
+        <div class="ai-empty">
+            <span class="icon">🤖</span>
+            输入一句自然语言，让 AI 帮你找书。<br>
+            <span class="hint">搜索会同时参考书名、作者、类型、简介、AI 标签与馆藏位置</span>
+        </div>
+    </div>
+
+    <!-- 图书详情弹窗 -->
+    <div class="modal-mask" v-if="detailVisible" @click.self="detailVisible = false">
+        <div class="modal wide">
+            <div class="modal-head">
+                <h3>图书详情</h3>
+                <button class="close" @click="detailVisible = false">✕</button>
+            </div>
+            <div class="modal-body" v-if="detail">
+                <div class="detail-top">
+                    <img v-if="detail.coverUrl" class="detail-cover" :src="imageUrl(detail.coverUrl)" alt="封面"
+                         @click="openLightbox(detail.coverUrl)" style="cursor:zoom-in">
+                    <div v-else class="detail-cover placeholder">📕</div>
+                    <div class="info">
+                        <h3 style="margin:0 0 6px;font-size:19px">{{ detail.title }}</h3>
+                        <div class="row" style="margin-bottom:12px">
+                            <span class="badge" :class="statusBadge(detail.status)">{{ detail.status }}</span>
+                            <span class="badge badge-blue">{{ detail.type }}</span>
+                            <span class="badge badge-green" v-if="detail.stock > 0">可借 {{ detail.stock }} 本</span>
+                            <span class="badge badge-orange" v-else>暂无可借副本</span>
+                        </div>
+                        <div class="detail-grid">
+                            <div class="k">作者</div>
+                            <div class="v">{{ detail.author }}</div>
+                            <div class="k">出版社</div>
+                            <div class="v">{{ detail.publisher }}</div>
+                            <div class="k">存放位置</div>
+                            <div class="v location-text">{{ detail.location }}</div>
+                            <div class="k">价格</div>
+                            <div class="v">¥{{ money(detail.price) }}</div>
+                            <div class="k">还书期限</div>
+                            <div class="v">{{ detail.days }} 天</div>
+                            <div class="k">AI 标签</div>
+                            <div class="v">
+                                <span class="tag-chip" v-for="tag in (detail.tagList || [])" :key="tag">{{ tag }}</span>
+                                <span v-if="!(detail.tagList || []).length">—</span>
+                            </div>
+                            <div class="k">副本</div>
+                            <div class="v">共 {{ detail.copyCount }} 本，已借出 {{ detail.borrowedCount }} 本</div>
+                            <div class="k">预约</div>
+                            <div class="v">{{ detail.reservedCount }} 人正在等待</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="section-title">图书简介</div>
+                <p style="margin:0;line-height:1.7;color:#475569">{{ detail.introduction || '暂无简介' }}</p>
+
+                <div class="section-title">相关图片（{{ (detail.images || []).length }} 张）</div>
+                <div v-if="!(detail.images || []).length" class="gallery-empty">该图书暂无相关图片</div>
+                <div v-else class="gallery">
+                    <div class="gallery-item" v-for="img in detail.images" :key="img.id">
+                        <img :src="imageUrl(img.url)" :alt="img.fileName" @click="openLightbox(img.url)">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn" @click="detailVisible = false">关 闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="lib/vue.global.prod.js"></script>
+<script src="lib/axios.min.js"></script>
+<script src="lib/jquery.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/common.js"></script>
+<script src="js/ai-assistant.js"></script>
+<script>
+    const {ref, reactive, onMounted} = Vue;
+
+    createLibraryApp({
+        setup() {
+            const query = ref('');
+            const loading = ref(false);
+            const availableOnly = ref(false);
+            const result = ref(null);
+            const pageNum = ref(1);
+            const pageSize = ref(10);
+            const detailVisible = ref(false);
+            const detail = ref(null);
+
+            const examples = [
+                '适合初学者的 Python 书籍',
+                '想学算法和数据结构',
+                '有哪些经典小说可以看',
+                '人工智能与机器学习入门',
+                '考研英语资料',
+                '关于中国经济的历史书'
+            ];
+
+            function doSearch(page) {
+                const text = (query.value || '').trim();
+                if (!text) {
+                    toast('请先输入想找的书，例如「适合初学者的 Python 书籍」', false);
+                    return;
+                }
+                pageNum.value = page || 1;
+                loading.value = true;
+                postApi('ai/search', {
+                    query: text,
+                    pageNum: pageNum.value,
+                    pageSize: pageSize.value,
+                    availableOnly: availableOnly.value,
+                    withAnswer: true
+                }, AI_TIMEOUT).then(function (res) {
+                    result.value = res.data;
+                }).catch(function () {
+                    // 拦截器已提示
+                }).finally(function () {
+                    loading.value = false;
+                });
+            }
+
+            function searchExample(item) {
+                query.value = item;
+                doSearch(1);
+            }
+
+            function onPageChange(page, size) {
+                pageSize.value = size;
+                doSearch(page);
+            }
+
+            function openDetail(book) {
+                getApi('books/' + book.id).then(function (res) {
+                    const data = res.data || {};
+                    data.tagList = data.tagList || (book.tagList || []);
+                    data.location = data.location || book.location;
+                    detail.value = data;
+                    detailVisible.value = true;
+                });
+            }
+
+            function askAssistant() {
+                const text = (query.value || '').trim();
+                if (window.AiAssistant) {
+                    window.AiAssistant.open(text ? ('馆里有关于「' + text + '」的书吗？') : '');
+                }
+            }
+
+            onMounted(function () {
+                initPage({active: 'aiSearch', permission: 'ai:search'}).then(function () {
+                    const param = new URLSearchParams(window.location.search).get('q');
+                    if (param) {
+                        query.value = param;
+                        doSearch(1);
+                    }
+                }).catch(function () {
+                });
+            });
+
+            return {
+                query, loading, availableOnly, result, pageNum, pageSize, examples,
+                detailVisible, detail, doSearch, searchExample, onPageChange, openDetail, askAssistant,
+                imageUrl, money, statusBadge, openLightbox
+            };
+        }
+    }).mount('#aiSearchApp');
+</script>
+</body>
+</html>

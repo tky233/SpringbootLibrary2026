@@ -64,12 +64,15 @@ http.interceptors.response.use(function (response) {
 });
 
 /* ---------------- 请求封装 ---------------- */
-function getApi(path, params) {
-    return http.get(API_PREFIX + '/' + path, {params: params || {}});
+function getApi(path, params, config) {
+    return http.get(API_PREFIX + '/' + path, Object.assign({params: params || {}}, config || {}));
 }
 
-function postApi(path, data) {
-    return http.post(API_PREFIX + '/' + path, data || {});
+/* 大模型接口耗时较长（语义检索 + 生成），单独放宽超时时间 */
+const AI_TIMEOUT = {timeout: 120000};
+
+function postApi(path, data, config) {
+    return http.post(API_PREFIX + '/' + path, data || {}, config || {});
 }
 
 function postFormApi(path, formData) {
@@ -256,6 +259,8 @@ function openLightbox(url) {
 /* ---------------- 顶部导航 ---------------- */
 const NAV_ITEMS = [
     {key: 'home', label: '首页', url: 'home.html'},
+    {key: 'aiSearch', label: '智能搜索', url: 'aiSearch.html', perms: ['ai:search']},
+    {key: 'rules', label: '图书馆规则', url: 'rules.html', perms: ['ai:rules']},
     {key: 'books', label: '图书', url: 'books.html', perms: ['book:list', 'book:add']},
     {key: 'borrow', label: '借书', url: 'borrow.html', perms: ['borrow']},
     {key: 'return', label: '还书', url: 'return.html', perms: ['return']},
