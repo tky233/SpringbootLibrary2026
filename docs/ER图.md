@@ -3,6 +3,9 @@
 ![E-R 图](ER图.png)
 
 > 矢量图：[`ER图.svg`](ER图.svg)（可放大查看，也可直接用浏览器打开）
+>
+> 上图为作业三的 10 张核心表；作业四新增的 `knowledge`（AI 知识库）、`ai_chatlog`（AI 会话日志）
+> 两张表以及 `book` 表的 `tags / location / embedding` 三个列已在下方 Mermaid 源码与表说明中同步更新。
 
 ---
 
@@ -19,6 +22,7 @@ erDiagram
     BOOK ||--o{ ATTACHMENT : "封面/相关图片"
     BOOK ||--o{ RESERVATION : "被预约"
     BOOKCOPY ||--o{ LOAN : "借出记录"
+    USER ||--o{ AI_CHATLOG : "AI 提问记录"
 
     USER {
         string id PK
@@ -48,6 +52,9 @@ erDiagram
         int stock "可借副本数"
         string status "正常/已废弃"
         string introduction
+        string tags "AI 标签（作业四）"
+        string location "书架位置（作业四）"
+        string embedding "语义向量（作业四）"
     }
 
     BOOKCOPY {
@@ -134,6 +141,35 @@ erDiagram
         datetime loginTime
         datetime expireTime
     }
+
+    KNOWLEDGE {
+        string id PK
+        string title "规则名"
+        string content "规则原文"
+        string keywords "同义关键词"
+        string section "所属章节"
+        string source "RULE"
+        string embedding "语义向量"
+    }
+
+    AI_CHATLOG {
+        string id PK
+        string sessionId "会话标识"
+        string userId FK
+        string username
+        string role
+        string question
+        string answer
+        string intent "BOOK/RULE/CHAT"
+        boolean grounded "是否基于资料"
+        boolean usedAi "是否大模型生成"
+        string mode
+        double topScore
+        string sources "命中资料 JSON"
+        bigint costMs
+        string feedback "LIKE/DISLIKE"
+        datetime askTime
+    }
 ```
 
 ---
@@ -152,6 +188,12 @@ erDiagram
 | `notification` | 站内消息表 | 预约到书、审阅结果等消息 | PK `id`；`userId → user.id`；`bizId` 逻辑关联预约 |
 | `operationlog` | 操作日志表 | AOP 记录的操作日志 | PK `id`；`userId` 记录操作人（逻辑关联） |
 | `user_token` | 登录令牌表 | 前后端分离的 Token 认证 | PK `id`；FK `userId → user.id`；`token` 唯一 |
+| `knowledge` | AI 知识库表（作业四） | 图书馆管理规则拆条 + 同义关键词 + 向量 | PK `id`；`source='RULE'` 标识来源 |
+| `ai_chatlog` | AI 会话日志表（作业四） | 问题、回答、命中资料、相关度、是否大模型、耗时、反馈 | PK `id`；`userId → user.id`（逻辑关联） |
+
+> 作业四另外给 `book` 表增加了 3 个列：`tags`（AI 标签）、`location`（书架位置）、
+> `embedding`（语义向量）。这三列由 `schema.sql` 中的「存在性判断 + 动态 ALTER」自动补齐，
+> 原有列与数据不变。
 
 ---
 
@@ -169,6 +211,8 @@ erDiagram
 | 用户 — 令牌 | 1 : N | `user_token.userId → user.id` |
 | 图书 — 附件 | 1 : N | `attachment.bizId → book.id`（`bizType='BOOK'`） |
 | 预约 — 消息 | 1 : 0..1 | `notification.bizId → reservation.id`（逻辑关联） |
+| 用户 — AI 会话 | 1 : N | `ai_chatlog.userId → user.id`（逻辑关联） |
+| 规则知识 — 图书 | 0..N : 0..N | 语义关联：提问时同时检索 `knowledge` 与 `book`，由 `book.embedding` 支撑 |
 
 ---
 

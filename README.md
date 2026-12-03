@@ -1,9 +1,15 @@
 # SpringbootLibrary2026 图书馆借阅管理系统
 
-> Java Web 课程作业（作业三）：**Spring Boot 3 + Spring Data JPA + MySQL** 实现图书馆借阅管理系统。
+> Java Web 课程作业（**作业三 + 作业四**）：**Spring Boot 3 + Spring Data JPA + MySQL** 实现图书馆借阅管理系统。
 > 采用 **前后端分离**：后端只提供 REST 接口（JSON + Token），前端为纯静态站点（Vue 3 + Axios + jQuery），
 > 可独立部署到 Tomcat / Nginx，也可由 jar 内置静态资源直接演示。
 > 项目中没有使用 JSP。
+>
+> **作业四在此基础上引入大模型（OpenAI 兼容协议）实现智能化**：
+> ① 图书自然语言语义搜索；② 新增图书 AI 自动分类与打标签；
+> ③ 右下角悬浮 AI 助手（基于自写的图书馆管理规则 + 图书信息表做 RAG 问答，7×24 自助服务）。
+> 未配置大模型密钥时自动降级为**本地语义引擎**，三个功能仍可完整演示。
+> 详见 [`docs/作业四答案.md`](docs/作业四答案.md) 与 [`docs/图书馆管理规则.md`](docs/图书馆管理规则.md)。
 
 ---
 
@@ -21,6 +27,9 @@
 | 前端 | HTML5 + CSS3 + Vue 3 + Axios + jQuery（本地 lib，无 CDN 依赖） |
 | 分页/查询 | 服务端分页（Spring Data `Pageable` + `Specification` 多条件组合查询） |
 | 打包 | `jar` + `lib/` 目录（依赖与代码分离），`java -jar` 启动 |
+| 大模型 | OpenAI 兼容协议（`/chat/completions` + `/embeddings`），JDK `HttpClient` 直连，无额外 SDK |
+| 智能检索 | 向量语义相似度 + 关键词覆盖 + 类型/难度/库存加权的混合检索（Hybrid + RAG） |
+| 兜底方案 | 无密钥/接口异常时自动使用本地语义引擎（字符 n-gram 哈希向量 + 领域概念维度） |
 
 ---
 
@@ -45,9 +54,14 @@ spring:
     password: "123456"
 ```
 
-> 原始表（user / book / bookcopy / loan / bookrecommend）直接复用，**不修改表结构**。
-> 新功能所需的 5 张表（attachment / reservation / notification / operationlog / user_token）
-> 由 `src/main/resources/schema.sql` 在启动时自动创建（`CREATE TABLE IF NOT EXISTS`）。
+> 原始表（user / book / bookcopy / loan / bookrecommend）直接复用，**不修改原有列与数据**。
+> 作业三所需的 5 张表（attachment / reservation / notification / operationlog / user_token）
+> 与作业四新增的 2 张表（knowledge / ai_chatlog）、`book` 表的 3 个新列
+> （tags / location / embedding）都由 `src/main/resources/schema.sql` 在启动时自动补齐
+> （`CREATE TABLE IF NOT EXISTS` + 「存在性判断 + 动态 ALTER」，可重复执行）。
+>
+> 大模型配置在同一个 `application.yml` 的 `library.ai.*`，密钥用环境变量 `LIBRARY_AI_API_KEY` 注入，
+> **不要写进仓库**；不配置密钥也能运行（自动使用本地语义引擎）。
 
 ### 3. 构建
 
@@ -363,6 +377,21 @@ SpringbootLibrary2026
 - 运行 `java -jar target/SpringbootLibrary2026.jar` 时按相对路径加载 `lib`，
   升级代码只需替换 jar，不必重新打包 53MB 的依赖。
 
+### 6. 大模型与 AI 助手（作业四）
+
+- **接入方式**：`AiClient` 用 JDK `HttpClient` 调 OpenAI 兼容接口
+  （`/chat/completions` 生成答案、`/embeddings` 生成向量），密钥只从
+  `library.ai.api-key`（环境变量 `LIBRARY_AI_API_KEY`）读取；
+- **知识库**：`resources/ai/library-rules.json` 是《图书馆管理规则》的结构化版本，
+  启动时按条写入 `knowledge` 表并向量化，规则变更后重启即自动 upsert、删除旧条目；
+- **混合检索**：`KnowledgeService`（规则）与 `BookSemanticService`（图书）都按
+  「向量余弦 + 关键词覆盖 + 标题命中」加权，图书额外叠加类型/难度/库存/术语加权；
+- **兜底**：小模型不可用时用本地语义引擎；检索相关度低于阈值、或大模型判定资料不足时，
+  返回固定话术「抱歉，暂时没有查询到相关信息，请前往一楼人工服务台咨询」；
+- **日志与指标**：每次问答写 `ai_chatlog`，`/api/ai/statistics` 给出兜底率、平均相关度、点赞点踩；
+- **前端**：`js/ai-assistant.js` 在每个页面注入悬浮助手，`aiSearch.html` 是智能搜索页，
+  `rules.html` 展示规则文档，`books.html` 增加「AI 智能分类与打标签」。
+
 ---
 
 ## 九、常见问题
@@ -376,17 +405,10 @@ SpringbootLibrary2026
 | 前端单独部署后接口 404 | 确认 `frontend/js/config.js` 的 API 地址或 `?api=` 参数指向后端 8080 |
 | 局域网其他设备打不开 | Windows 防火墙放行 8080 端口（入站规则），用 `ipconfig` 的 WLAN IPv4 |
 | 端口 8080 被占用 | 修改 `application.yml` 的 `server.port`，同时修改前端 `config.js` 的默认端口 |
+| AI 功能提示「本地引擎」 | 未配置大模型密钥或接口不可用；设置环境变量 `LIBRARY_AI_API_KEY` 后重启即可使用大模型 |
+| 大模型超时 / 报 401 | 检查密钥、`library.ai.base-url` 与网络；连续失败 3 次会自动熔断 60 秒并降级本地引擎 |
+| 智能搜索没结果 | 相关度阈值默认 0.38/0.28，可在 `library.ai.min-knowledge-score`、`min-book-score` 调整；新书入库后需稍等异步索引完成 |
+| 换了大模型或向量模型 | 调 `POST /api/ai/reindex`（操作员/管理员）重建全部向量；系统也会在启动时按「空间标识」自动补建 |
 
 ---
 
-## 十、Gitee 代码仓
-
-作业要求把项目推送到 Gitee。本地已按「一个功能一次提交」建立 Git 提交历史，推送命令：
-
-```bash
-git remote add origin https://gitee.com/<你的用户名>/springboot-library-2026.git
-git branch -M master
-git push -u origin master
-```
-
-仓库地址请填写到 [`docs/作业说明.md`](docs/作业说明.md) 的答案区。
