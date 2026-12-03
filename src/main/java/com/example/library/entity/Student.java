@@ -23,7 +23,7 @@ public class Student extends User {
 
     @Override
     public String[] hasPermission() {
-        return new String[]{"borrow", "return", "myLoans", "myReservations"};
+        return new String[]{"ai:search", "ai:rules", "borrow", "return", "myLoans", "myReservations"};
     }
 
     @Override

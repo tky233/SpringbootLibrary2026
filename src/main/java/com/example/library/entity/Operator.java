@@ -24,6 +24,7 @@ public class Operator extends User {
     @Override
     public String[] hasPermission() {
         return new String[]{
+                "ai:search", "ai:rules",
                 "book:list", "book:add", "book:edit", "book:scrap", "book:copy",
                 "borrow", "return", "myLoans", "myReservations", "reservation:manage"
         };

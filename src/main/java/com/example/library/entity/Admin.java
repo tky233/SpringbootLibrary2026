@@ -26,6 +26,7 @@ public class Admin extends User {
     @Override
     public String[] hasPermission() {
         return new String[]{
+                "ai:search", "ai:rules",
                 "user:query", "loan:query", "stats", "borrow", "return", "review",
                 "myLoans", "myReservations", "reservation:manage", "log:query"
         };

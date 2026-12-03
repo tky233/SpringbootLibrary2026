@@ -26,16 +26,20 @@ public final class MenuConfig {
 
     static {
         ROLE_CARDS.put("管理员", new String[]{
-                "user:query", "loan:query", "stats", "borrow", "return", "review",
+                "ai:search", "ai:rules", "user:query", "loan:query", "stats", "borrow", "return", "review",
                 "reservation:manage", "log:query", "myReservations"
         });
-        ROLE_CARDS.put("学生", new String[]{"borrow", "return", "myLoans", "myReservations"});
+        ROLE_CARDS.put("学生", new String[]{"ai:search", "ai:rules", "borrow", "return", "myLoans", "myReservations"});
         ROLE_CARDS.put("操作员", new String[]{
+                "ai:search", "ai:rules",
                 "book:add", "book:list", "book:scrap", "book:edit", "book:copy",
                 "borrow", "return", "myLoans", "reservation:manage"
         });
-        ROLE_CARDS.put("教师", new String[]{"borrow", "return", "myLoans", "myReservations", "recommend"});
+        ROLE_CARDS.put("教师", new String[]{"ai:search", "ai:rules", "borrow", "return",
+                "myLoans", "myReservations", "recommend"});
 
+        CARD_DETAIL.put("ai:search", new String[]{"AI 智能搜索", "用一句话描述需求，大模型理解语义并返回精准图书列表", "aiSearch.html", "🤖"});
+        CARD_DETAIL.put("ai:rules", new String[]{"图书馆规则 · AI 助手", "运营时间、借阅与赔偿规则、座位与咖啡屋，右下角可随时问 AI", "rules.html", "📖"});
         CARD_DETAIL.put("user:query", new String[]{"用户信息查询", "多条件组合查询用户，服务端分页，可查看详情", "users.html", "🔍"});
         CARD_DETAIL.put("loan:query", new String[]{"借阅记录查询", "关键字、状态、超期、日期范围组合查询", "loanQuery.html", "📋"});
         CARD_DETAIL.put("stats", new String[]{"借阅数据统计", "按图书类型、按用户专业统计借阅次数", "stats.html", "📊"});
