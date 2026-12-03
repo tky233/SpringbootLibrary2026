@@ -60,6 +60,50 @@ library:
   allowed-image-types: jpg,jpeg,png,gif,webp,bmp
   token-expire-hours: 24
 
+  # ============================================================
+  #  作业四：大模型（OpenAI 兼容协议）与 AI 助手配置
+  #  ------------------------------------------------------------
+  #  1. 不配置 api-key 时自动使用「本地语义引擎」，功能全部可用；
+  #  2. 配置后启用大模型：语义搜索理解更准、AI 助手回答更自然；
+  #  3. 密钥不要写进仓库，用环境变量注入：
+  #       Windows：set LIBRARY_AI_API_KEY=sk-xxx
+  #       Linux/macOS：export LIBRARY_AI_API_KEY=sk-xxx
+  #  4. 支持 DeepSeek / 通义千问 DashScope 兼容模式 / 硅基流动 / Moonshot / 智谱等，
+  #     只要把 base-url 换成对应服务的兼容地址即可。
+  # ============================================================
+  ai:
+    # 总开关：false 时一律使用本地语义引擎
+    enabled: ${LIBRARY_AI_ENABLED:true}
+    # OpenAI 兼容地址（默认通义千问 DashScope 兼容模式）
+    base-url: ${LIBRARY_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    # API Key（建议用环境变量注入，留空即本地模式）
+    api-key: ${LIBRARY_AI_API_KEY:}
+    # 对话模型：qwen-plus / deepseek-chat / glm-4 等
+    chat-model: ${LIBRARY_AI_CHAT_MODEL:qwen-plus}
+    # 向量模型：text-embedding-v4（1024 维）/ text-embedding-v2（1536 维）
+    embedding-model: ${LIBRARY_AI_EMBED_MODEL:text-embedding-v4}
+    embedding-dim: ${LIBRARY_AI_EMBED_DIM:1024}
+    # 老向量模型不支持 dimensions 参数时设为 false
+    send-dimensions: false
+    connect-timeout-seconds: 10
+    read-timeout-seconds: 45
+    # 温度越低回答越稳定、越少发挥（作业要求「必须按规则回答」，因此默认很低）
+    temperature: 0.2
+    # 知识库 / 图书召回条数
+    knowledge-top-k: 5
+    book-top-k: 5
+    # 相关度阈值：低于该值视为「没有相关信息」，直接返回兜底话术
+    # 阈值宁高勿低：宁可回答「没有查询到」，也不能答非所问（准确性优先）
+    min-knowledge-score: 0.38
+    min-book-score: 0.28
+    # 没有任何相关资料时的固定回答（作业要求原文）
+    fallback-answer: "抱歉，暂时没有查询到相关信息，请前往一楼人工服务台咨询"
+    # 启动时同步规则文档、为图书补建语义索引
+    seed-on-startup: true
+    index-on-startup: true
+    # 数值一致性校验：回答中出现的数字必须能在资料中找到
+    strict-number-check: true
+
 logging:
   level:
     root: INFO

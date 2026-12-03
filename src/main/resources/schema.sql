@@ -95,3 +95,130 @@ CREATE TABLE IF NOT EXISTS user_token (
     UNIQUE KEY uk_user_token (token),
     KEY idx_token_user (userId)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '登录令牌表';
+
+-- ============================================================
+--  作业四（引入大模型实现图书馆智能化）新增结构
+--  说明：
+--   1. 全部使用 CREATE TABLE IF NOT EXISTS 与「存在性判断 + 动态 ALTER」，
+--      可重复执行，不会破坏作业二、作业三已有的表与数据；
+--   2. knowledge：图书馆管理规则知识库（规则文档拆分后的知识块 + 向量）；
+--   3. ai_chatlog：AI 助手会话日志（问题、回答、命中资料、相关度、反馈）；
+--   4. book 表补充 tags（AI 标签）、location（书架位置）、embedding（语义向量）三列。
+-- ============================================================
+
+-- 知识库表：一行 = 一条规则知识块，embedding 存「空间|向量」，keywords 存同义关键词
+CREATE TABLE IF NOT EXISTS knowledge (
+    id         CHAR(36)      NOT NULL COMMENT '主键',
+    title      VARCHAR(60)   DEFAULT NULL COMMENT '知识块标题（规则名）',
+    content    VARCHAR(1500) DEFAULT NULL COMMENT '规则原文',
+    keywords   VARCHAR(500)  DEFAULT NULL COMMENT '同义关键词（空格分隔）',
+    section    VARCHAR(80)   DEFAULT NULL COMMENT '所属章节 key|标题',
+    source     VARCHAR(20)   DEFAULT 'RULE' COMMENT '来源：RULE 规则文档',
+    embedding  TEXT          NULL COMMENT '语义向量',
+    createTime DATETIME(3)   DEFAULT NULL,
+    updateTime DATETIME(3)   DEFAULT NULL,
+    PRIMARY KEY (id),
+    KEY idx_knowledge_title (title),
+    KEY idx_knowledge_source (source)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'AI 知识库（图书馆规则）';
+
+-- AI 助手会话日志表
+CREATE TABLE IF NOT EXISTS ai_chatlog (
+    id           CHAR(36)      NOT NULL COMMENT '主键',
+    sessionId    VARCHAR(64)   DEFAULT NULL COMMENT '会话标识',
+    userId       CHAR(36)      DEFAULT NULL COMMENT '用户 id',
+    username     VARCHAR(50)   DEFAULT NULL COMMENT '用户姓名',
+    role         VARCHAR(20)   DEFAULT NULL COMMENT '用户角色',
+    question     VARCHAR(500)  DEFAULT NULL COMMENT '用户问题',
+    answer       VARCHAR(2000) DEFAULT NULL COMMENT 'AI 回答',
+    intent       VARCHAR(20)   DEFAULT NULL COMMENT '意图：BOOK/RULE/CHAT/UNKNOWN',
+    grounded     BIT(1)        DEFAULT b'1' COMMENT '是否基于资料回答',
+    usedAi       BIT(1)        DEFAULT b'0' COMMENT '是否由大模型生成',
+    mode         VARCHAR(80)   DEFAULT NULL COMMENT '运行模式',
+    topScore     DOUBLE        DEFAULT NULL COMMENT '最高相关度',
+    sources      VARCHAR(1500) DEFAULT NULL COMMENT '命中的资料（JSON）',
+    costMs       BIGINT        DEFAULT NULL COMMENT '耗时（毫秒）',
+    feedback     VARCHAR(20)   DEFAULT NULL COMMENT '反馈：LIKE/DISLIKE',
+    feedbackNote VARCHAR(300)  DEFAULT NULL COMMENT '反馈备注',
+    askTime      DATETIME(3)   DEFAULT NULL COMMENT '提问时间',
+    createTime   DATETIME(3)   DEFAULT NULL,
+    updateTime   DATETIME(3)   DEFAULT NULL,
+    PRIMARY KEY (id),
+    KEY idx_ai_log_session (sessionId),
+    KEY idx_ai_log_time (createTime),
+    KEY idx_ai_log_grounded (grounded)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'AI 助手会话日志';
+
+-- ---------- book 表补充 AI 相关列（存在则跳过，可重复执行） ----------
+SET @ai_ddl := (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE book ADD COLUMN tags VARCHAR(500) DEFAULT NULL COMMENT ''AI 生成的标签''',
+    'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'book' AND column_name = 'tags');
+PREPARE ai_stmt FROM @ai_ddl;
+EXECUTE ai_stmt;
+DEALLOCATE PREPARE ai_stmt;
+
+SET @ai_ddl := (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE book ADD COLUMN location VARCHAR(80) DEFAULT NULL COMMENT ''存放位置（书架）''',
+    'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'book' AND column_name = 'location');
+PREPARE ai_stmt FROM @ai_ddl;
+EXECUTE ai_stmt;
+DEALLOCATE PREPARE ai_stmt;
+
+SET @ai_ddl := (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE book ADD COLUMN embedding TEXT NULL COMMENT ''语义向量（空间|数值）''',
+    'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'book' AND column_name = 'embedding');
+PREPARE ai_stmt FROM @ai_ddl;
+EXECUTE ai_stmt;
+DEALLOCATE PREPARE ai_stmt;
+
+-- ---------- knowledge 表兼容旧结构与字段加长（存在则跳过） ----------
+SET @ai_ddl := (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE knowledge ADD COLUMN keywords VARCHAR(500) DEFAULT NULL COMMENT ''同义关键词''',
+    'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'knowledge' AND column_name = 'keywords');
+PREPARE ai_stmt FROM @ai_ddl;
+EXECUTE ai_stmt;
+DEALLOCATE PREPARE ai_stmt;
+
+SET @ai_ddl := (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE knowledge ADD COLUMN section VARCHAR(80) DEFAULT NULL COMMENT ''所属章节''',
+    'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'knowledge' AND column_name = 'section');
+PREPARE ai_stmt FROM @ai_ddl;
+EXECUTE ai_stmt;
+DEALLOCATE PREPARE ai_stmt;
+
+SET @ai_ddl := (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE knowledge ADD COLUMN source VARCHAR(20) DEFAULT ''RULE'' COMMENT ''来源''',
+    'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'knowledge' AND column_name = 'source');
+PREPARE ai_stmt FROM @ai_ddl;
+EXECUTE ai_stmt;
+DEALLOCATE PREPARE ai_stmt;
+
+SET @ai_ddl := (SELECT IF(COALESCE(MAX(character_maximum_length), 0) < 1500,
+    'ALTER TABLE knowledge MODIFY COLUMN content VARCHAR(1500) DEFAULT NULL COMMENT ''规则原文''',
+    'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'knowledge' AND column_name = 'content');
+PREPARE ai_stmt FROM @ai_ddl;
+EXECUTE ai_stmt;
+DEALLOCATE PREPARE ai_stmt;
+
+SET @ai_ddl := (SELECT IF(COALESCE(MAX(character_maximum_length), 0) < 60,
+    'ALTER TABLE knowledge MODIFY COLUMN title VARCHAR(60) DEFAULT NULL COMMENT ''知识块标题''',
+    'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'knowledge' AND column_name = 'title');
+PREPARE ai_stmt FROM @ai_ddl;
+EXECUTE ai_stmt;
+DEALLOCATE PREPARE ai_stmt;
