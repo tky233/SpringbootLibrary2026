@@ -138,9 +138,9 @@ public class AiController {
         return Result.ok(document);
     }
 
-    /** 重建全部图书语义索引（换向量模型后使用） */
+    /** 重建全部图书语义索引（换向量模型后使用；操作员与管理员均可执行） */
     @PostMapping("/reindex")
-    @RequirePermission({"book:edit", "book:add"})
+    @RequirePermission({"book:edit", "book:add", "log:query"})
     @OpLog(module = "AI", operation = "重建图书语义索引")
     public Result<Map<String, Object>> reindex() {
         int count = bookSemanticService.reindexAll();
