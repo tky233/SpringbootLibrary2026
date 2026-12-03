@@ -9,7 +9,7 @@
 
 ---
 
-## 一、Mermaid 版本（Gitee / GitHub 可直接渲染）
+## 一、Mermaid 版本（GitHub 可直接渲染）
 
 ```mermaid
 erDiagram

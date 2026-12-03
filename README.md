@@ -147,7 +147,7 @@ SpringbootLibrary2026
 │   ├── schema-springboot2026.sql    新增 5 张表的建表脚本（与 resources/schema.sql 一致）
 │   └── README.md
 ├── docs/
-│   ├── 作业说明.md                  交作业用的完成说明（含 Gitee 地址占位）
+│   ├── 作业说明.md                  交作业用的完成说明（含 GitHub 仓库地址）
 │   ├── ER图.md                      E-R 图（Mermaid + SVG）
 │   ├── ER图.svg
 │   ├── 接口文档.md                  全部 REST 接口
